@@ -56,6 +56,9 @@
   }
   .chip small { color: var(--sub); font-size: 13px; margin-left: 4px; }
   .chip:hover { border-color: var(--accent); }
+  .chip .recmark { display: inline-block; margin-left: 6px; font-size: 12px; font-weight: bold; color: #b7791f; background: #fff6dd; border-radius: 6px; padding: 1px 6px; }
+  .chip.on .recmark { color: #8a5a00; background: #ffe9a8; }
+  .chip.rec { border-color: #f0c35a; }
   .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   .chip.on small { color: #dfe4ff; }
 
@@ -1525,21 +1528,62 @@ function lookFromVideo() {
   short('원본과 같은 색감', a.color);
   return [...new Set(out)];
 }
+/* 영상 분석을 보고, 기본 선택지 중 이 영상이 실제로 쓰는 것에 ⭐ 추천 표시 */
+const WANT_MATCH = {
+  '3D 렌더': [['style'], /3D|3d|CG|씨지|픽사|디즈니|렌더|입체/],
+  '셀 애니메이션': [['style'], /2D|셀|만화|아니메|애니|카툰/],
+  '실사': [['style'], /실사|실제 촬영|라이브 ?액션|사진 같은|포토리얼|브이로그|vlog/i],
+  '수채화': [['style'], /수채/],
+  '클레이 애니메이션': [['style'], /클레이|점토|스톱 ?모션/],
+  '픽셀아트': [['style'], /픽셀|도트/],
+  '플랫 일러스트': [['style'], /플랫|벡터|일러스트|평면/],
+  '사람': [['people', 'concept'], /사람|인물|소녀|소년|여성|남성|아이돌|엄마|아빠|선생/],
+  '동물': [['people', 'concept'], /고양이|강아지|개|동물|곰|토끼|햄스터|펭귄|오리|여우|판다|새|물고기|병아리|냥|멍/],
+  '로봇': [['people', 'concept'], /로봇|안드로이드|기계/],
+  '판타지 생물': [['people', 'concept'], /용|드래곤|요정|몬스터|괴물|유니콘|판타지|정령/],
+  '사물 의인화': [['people', 'concept'], /의인화|말하는 (?:음식|과일|물건)/],
+  '아기·어린이': [['people', 'concept'], /아기|어린이|유아|아이들|꼬마/],
+  '밝고 엉뚱한': [['people'], /엉뚱|장난|밝은|명랑/],
+  '시크한': [['people'], /시크|무뚝뚝|도도/],
+  '따뜻한': [['people'], /따뜻|다정|상냥/],
+  '용감한': [['people'], /용감|씩씩|모험/],
+  '소심하지만 귀여운': [['people'], /소심|겁|수줍/],
+  '똑똑한': [['people'], /똑똑|영리|천재/]
+};
+function recommendedWants() {
+  const a = ytState && ytState.analysis; if (!a) return [];
+  let out = Object.keys(WANT_MATCH).filter(k => { const [fields, re] = WANT_MATCH[k]; return re.test(fields.map(f => str(a[f])).join(' ')); });
+  if (out.includes('3D 렌더') && !/2D|셀|만화|카툰/.test(str(a.style))) out = out.filter(k => k !== '셀 애니메이션');
+  return out;
+}
 function renderWantChips() {
   const box = $('wantChips'); box.innerHTML = '';
+  const rec = recommendedWants();
   const vid = lookFromVideo();
+  const chip = (c, star) => {
+    const b = el('button', 'chip wchip' + (star ? ' rec' : ''), c); b.dataset.w = c;
+    if (star) { b.appendChild(el('span', 'recmark', '⭐ 추천')); b.title = '이 영상에서 쓰고 있어요'; }
+    return b;
+  };
   if (vid.length) {
-    box.appendChild(el('div', 'group-label', '🔥 이 영상에서 찾은 캐릭터 겉모습·그림체'));
+    box.appendChild(el('div', 'group-label', '🔥 이 영상에서 찾은 캐릭터 겉모습·그림체 (⭐ = 이 영상이 쓰는 것)'));
     const row = el('div', 'chips');
-    vid.forEach(c => { const b = el('button', 'chip wchip', c); b.dataset.w = c; row.appendChild(b); });
+    vid.forEach(c => row.appendChild(chip(c, true)));
     box.appendChild(row);
   }
   WANT_GROUPS.forEach(([g, list]) => {
     box.appendChild(el('div', 'group-label', g));
     const row = el('div', 'chips');
-    list.forEach(c => { const b = el('button', 'chip wchip', c); b.dataset.w = c; row.appendChild(b); });
+    list.forEach(c => row.appendChild(chip(c, rec.includes(c))));
     box.appendChild(row);
   });
+  // 처음 한 번은 추천(그림 스타일·캐릭터 종류)을 미리 골라 둠. 사용자가 지우면 다시 넣지 않음
+  const key = ytState && ytState.url || '';
+  if (key && studio.wantPreset !== key && !$('wantText').value.trim()) {
+    const pre = rec.filter(c => WANT_GROUPS[1][1].includes(c) || WANT_GROUPS[2][1].includes(c));
+    if (pre.length) { $('wantText').value = pre.join(', '); studio.want = $('wantText').value; }
+    studio.wantPreset = key; save();
+  }
   syncWant();
 }
 function syncWant() {
