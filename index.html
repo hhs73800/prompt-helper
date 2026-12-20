@@ -353,7 +353,7 @@
         </div>
         <ol>
           <li><button class="small primary" id="boardAppCopy">📋 전체 요청문 복사 (캐릭터 + 모든 장면)</button><br><span class="note">장면이 많으면 앱이 한 번에 다 못 만들 때가 있어요. 그럴 땐 아래 장면 칸마다 있는 "이 장면 요청문 복사"로 한 장씩 만드세요.</span></li>
-          <li><a href="https://gemini.google.com/app" target="_blank" rel="noopener">제미나이 앱 열기</a>를 눌러요. 캐릭터 이미지가 있으면 먼저 첨부(+ 버튼)하고, 복사한 요청문을 붙여 넣어 보내요.</li>
+          <li><a href="https://gemini.google.com/app" target="_blank" rel="noopener">제미나이 앱 열기</a>를 눌러요. 아래 "참고할 캐릭터"에 이미지가 있으면 먼저 첨부(+ 버튼)하고(앱에 없으면 💾 저장으로 사진에 저장해 두었다가 첨부), 복사한 요청문을 붙여 넣어 보내요. 요청문에 첨부 순서가 적혀 있어요.</li>
           <li>만들어진 이미지를 앱에서 <b>복사</b>하거나 <b>저장</b>한 뒤, 아래 장면 칸에 넣어요.
             <ul class="note" style="margin:4px 0">
               <li>복사했다면: 장면 칸의 점선 상자를 한 번 누르고 <b>Ctrl+V</b></li>
@@ -1379,8 +1379,59 @@ async function callGeminiVideo(prompt, url) {
    ========================================================= */
 let studio = { want: '', chars: [], stories: [], story: '', len: { by: 'scenes', scenes: 5, dur: '1분' }, plan: null, history: [], changed: [], boardModel: 'gemini-3.1-flash-image', boardRatio: '16:9' };
 let refImages = [];          // 사용자가 올린 캐릭터 이미지 [{name, mime, data}]  (저장하지 않음)
-const charImgs = {};         // 캐릭터 id → dataURL (저장하지 않음)
-const boardImgs = {};        // 장면 번호 → dataURL (저장하지 않음)
+const charImgs = {};         // 캐릭터 id → dataURL (브라우저에 따로 저장)
+const boardImgs = {};        // 장면 번호 → dataURL (브라우저에 따로 저장)
+/* 넣은 이미지는 브라우저에 따로 보관 (아이패드 사파리가 탭을 새로 불러도 남게). 공간이 모자라면 조용히 건너뜀 */
+const IMG_STORE = 'promptHelper.images';
+try { const d = JSON.parse(localStorage.getItem(IMG_STORE) || '{}'); Object.assign(charImgs, d.chars || {}); Object.assign(boardImgs, d.boards || {}); } catch (e) {}
+let imgSaveWarned = false;
+function saveImgs() {
+  try { localStorage.setItem(IMG_STORE, JSON.stringify({ chars: charImgs, boards: boardImgs })); }
+  catch (e) { if (!imgSaveWarned) { imgSaveWarned = true; console.warn('이미지 보관 공간 부족', e); } }
+}
+/* 이미지를 적당한 크기(긴 변 1024px)로 줄여서 dataURL 로 */
+function fileToSmallDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onerror = () => reject(fr.error);
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = () => resolve(fr.result);
+      img.onload = () => {
+        const k = Math.min(1, 1024 / Math.max(img.width, img.height));
+        const cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+        const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
+        resolve(cv.toDataURL('image/jpeg', 0.9));
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+/* 붙여넣기 상자 (점선): 누르고 Ctrl+V / 아이패드는 길게 눌러 붙여넣기 / 끌어다 놓기 */
+function makePasteBox(data, onFile, text) {
+  const pb = el('div', 'pastebox', text || '여기를 누르고 Ctrl+V 로 붙여 넣기\n(또는 이미지를 끌어다 놓기)');
+  pb.style.whiteSpace = 'pre-line'; pb.tabIndex = 0;
+  Object.assign(pb.dataset, data);
+  if (IS_IOS) pb.textContent = '여기를 길게 눌러 "붙여넣기"\n(또는 이미지를 끌어다 놓기)';
+  pb.contentEditable = 'true'; pb.setAttribute('inputmode', 'none'); pb.spellcheck = false;
+  const label = pb.textContent;
+  pb.addEventListener('keydown', e => { if (!(e.ctrlKey || e.metaKey)) e.preventDefault(); });
+  pb.addEventListener('input', () => { pb.textContent = label; });
+  pb.addEventListener('click', () => pb.focus());
+  pb.addEventListener('dragover', e => { e.preventDefault(); pb.classList.add('over'); });
+  pb.addEventListener('dragleave', () => pb.classList.remove('over'));
+  pb.addEventListener('drop', e => { e.preventDefault(); pb.classList.remove('over'); const f = [...e.dataTransfer.files].find(x => /^image\//.test(x.type)); if (f) onFile(f); });
+  pb._onFile = onFile;
+  return pb;
+}
+function fileButton(label, onFile) {
+  const fl = el('label', 'small', label); fl.style.cursor = 'pointer';
+  const fi = el('input'); fi.type = 'file'; fi.accept = 'image/*'; fi.style.display = 'none';
+  fi.addEventListener('change', () => { if (fi.files[0]) onFile(fi.files[0]); fi.value = ''; });
+  fl.appendChild(fi); return fl;
+}
+const safeName = t => String(t || '').replace(/[\\/:*?"<>|]/g, '').trim() || '이미지';
 let path = 'topic';
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -1487,26 +1538,48 @@ function renderChars() {
     det.appendChild(el('div', 'outbox small-out', c.promptKo)); det.appendChild(copyBtn(() => c.promptKo, '한국어 복사'));
     det.appendChild(el('div', 'outbox small-out', c.promptEn)); det.appendChild(copyBtn(() => c.promptEn, '영어 복사'));
     card.appendChild(det);
-    const imgRow = el('div', 'ai-row');
-    const gb = el('button', 'small', charImgs[c.id] ? '🖼️ 이미지 다시 만들기' : '🖼️ 이미지 만들어 보기');
-    gb.addEventListener('click', () => makeCharImage(c, gb));
-    imgRow.appendChild(gb);
-    card.appendChild(imgRow);
-    if (charImgs[c.id]) { const im = el('img', 'cimg'); im.src = charImgs[c.id]; im.alt = c.name; card.appendChild(im); }
+    // 캐릭터 이미지는 내 제미나이 앱에서 만들어 여기 넣기
+    const imgDet = el('details', 'cprompt');
+    if (charImgs[c.id]) imgDet.open = true;
+    imgDet.appendChild(el('summary', null, charImgs[c.id] ? '🎨 캐릭터 이미지 ✓' : '🎨 캐릭터 이미지 만들기 (제미나이 앱)'));
+    const row1 = el('div', 'ai-row');
+    row1.appendChild(copyBtn(() => charAppPrompt(c), '① 앱용 요청문 복사'));
+    const ga = el('a', 'small', '② 제미나이 앱 열기'); ga.href = 'https://gemini.google.com/app'; ga.target = '_blank'; ga.rel = 'noopener';
+    row1.appendChild(ga);
+    imgDet.appendChild(row1);
+    const put = f => putCharFile(c, f);
+    if (charImgs[c.id]) {
+      const im = el('img', 'cimg'); im.src = charImgs[c.id]; im.alt = c.name; imgDet.appendChild(im);
+    } else {
+      imgDet.appendChild(el('div', 'note', '③ 앱에서 만든 이미지를 복사해서 아래 점선 상자에 붙여 넣거나, 저장한 파일을 넣어요.'));
+      imgDet.appendChild(makePasteBox({ char: c.id }, put));
+    }
+    const row2 = el('div', 'ai-row');
+    row2.appendChild(fileButton(charImgs[c.id] ? '📁 다른 이미지로 바꾸기' : '📁 파일로 넣기', put));
+    if (charImgs[c.id]) {
+      const dl = el('button', 'small', '💾 저장'); dl.addEventListener('click', () => saveBlob(dataUrlToBlob(charImgs[c.id]), `캐릭터_${safeName(c.name)}.jpg`, true)); row2.appendChild(dl);
+      const rm = el('button', 'small', '빼기'); rm.addEventListener('click', () => { delete charImgs[c.id]; saveImgs(); renderChars(); renderRefs(); }); row2.appendChild(rm);
+    }
+    imgDet.appendChild(row2);
+    card.appendChild(imgDet);
     card.appendChild(el('div', 'info cimsg')).style.display = 'none';
     box.appendChild(card);
   });
 }
+function charAppPrompt(c) {
+  return `캐릭터 디자인 이미지 한 장만 만들어 줘 (비율 1:1). 캐릭터 한 명의 전신이 정면에서 잘 보이게, 단순한 밝은 배경으로. 글자·말풍선은 넣지 마. 동영상은 만들지 마.
 
-async function makeCharImage(c, btn) {
-  const m = btn.closest('.ccard').querySelector('.cimsg');
-  if (!getKey()) { m.style.display = ''; m.textContent = '제미나이 연결이 필요해요.'; return; }
-  await busy(btn, '이미지 만드는 중', async () => {
-    try {
-      charImgs[c.id] = await genImage(c.promptEn || c.promptKo, [], '1:1');
-      renderChars(); renderRefs();
-    } catch (e) { m.style.display = ''; m.textContent = '⚠️ ' + errText(e); }
-  });
+캐릭터 이름: ${c.name}
+${c.promptKo || c.look}
+${c.promptEn ? '\n(English) ' + c.promptEn : ''}`;
+}
+async function putCharFile(c, file) {
+  try {
+    charImgs[c.id] = await fileToSmallDataUrl(file);
+    if (!c.keep) c.keep = true;           // 이미지를 넣은 캐릭터는 고른 것으로
+    saveImgs(); save(); renderChars(); renderRefs();
+    stMsg('charMsg', `✓ "${c.name}" 이미지를 넣었어요. 스토리보드를 만들 때 참고 이미지로 써요.`);
+  } catch (e) { stMsg('charMsg', '⚠️ 이미지를 읽지 못했어요: ' + (e && e.message || e)); }
 }
 const chosenChars = () => studio.chars.filter(c => c.keep);
 
@@ -1567,7 +1640,7 @@ JSON 으로만: ${PLAN_SHAPE}`;
     try {
       const r = await callGemini(prompt);
       if (!r || !Array.isArray(r.scenes) || !r.scenes.length) throw new GeminiError('제미나이의 답에 장면이 없었어요. 다시 한 번 눌러 보세요.', 'empty');
-      studio.history = []; studio.plan = cleanPlan(r); studio.changed = [];
+      studio.history = []; studio.plan = cleanPlan(r); studio.changed = []; Object.keys(boardImgs).forEach(k => delete boardImgs[k]); saveImgs();
       if (/9:16/.test(studio.plan.ratio)) studio.boardRatio = '9:16';
       renderPlan(); save();
       showStep('stPlan'); showStep('stBoard'); renderRefs();
@@ -1642,7 +1715,7 @@ JSON 으로만: {"changed": [고친 장면 번호들], "note": "무엇을 고쳤
       studio.history.push(JSON.stringify(old));
       if (studio.history.length > 20) studio.history.shift();
       studio.plan = next; studio.changed = changed;
-      Object.keys(boardImgs).forEach(k => { if (changed.includes(Number(k))) delete boardImgs[k]; });
+      Object.keys(boardImgs).forEach(k => { if (changed.includes(Number(k))) delete boardImgs[k]; }); saveImgs();
       renderPlan(); renderBoards(); save();
       $('reviseText').value = '';
       stMsg('reviseMsg', '✓ ' + (str(r.note) || '고쳤어요.') + (changed.length ? ` (바뀐 장면: ${changed.join(', ')})` : ''));
@@ -1666,6 +1739,8 @@ function renderRefs() {
     if (charImgs[c.id]) { const im = el('img'); im.src = charImgs[c.id]; d.appendChild(im); }
     else d.appendChild(el('div', 'noimg', '이미지 없음 · 설명으로 그려요'));
     d.appendChild(el('div', 'rname', c.name));
+    if (charImgs[c.id]) { const dl = el('button', 'small', '💾 저장'); dl.addEventListener('click', () => saveBlob(dataUrlToBlob(charImgs[c.id]), `캐릭터_${safeName(c.name)}.jpg`, true)); d.appendChild(dl); }
+    else d.appendChild(fileButton('📁 넣기', f => putCharFile(c, f)));
     box.appendChild(d);
   });
   refImages.forEach((r, i) => {
@@ -1741,29 +1816,15 @@ function renderBoards() {
       const a = el('a'); a.href = boardImgs[s.no]; a.target = '_blank';
       const im = el('img'); im.src = boardImgs[s.no]; a.appendChild(im); c.appendChild(a);
     } else {
-      const pb = el('div', 'pastebox', '여기를 누르고 Ctrl+V 로 붙여 넣기\n(또는 이미지를 끌어다 놓기)');
-      pb.style.whiteSpace = 'pre-line'; pb.tabIndex = 0; pb.dataset.scene = s.no;
-      if (IS_IOS) pb.textContent = '여기를 길게 눌러 "붙여넣기"\n(또는 이미지를 끌어다 놓기)';
-      pb.contentEditable = 'true'; pb.setAttribute('inputmode', 'none'); pb.spellcheck = false;
-      const label = pb.textContent;
-      pb.addEventListener('keydown', e => { if (!(e.ctrlKey || e.metaKey)) e.preventDefault(); });
-      pb.addEventListener('input', () => { pb.textContent = label; });   // 글자는 들어가지 않게
-      pb.addEventListener('click', () => pb.focus());
-      pb.addEventListener('dragover', e => { e.preventDefault(); pb.classList.add('over'); });
-      pb.addEventListener('dragleave', () => pb.classList.remove('over'));
-      pb.addEventListener('drop', e => { e.preventDefault(); pb.classList.remove('over'); const f = [...e.dataTransfer.files].find(x => /^image\//.test(x.type)); if (f) putBoardFile(s.no, f); });
-      c.appendChild(pb);
+      c.appendChild(makePasteBox({ scene: s.no }, f => putBoardFile(s.no, f)));
     }
     c.appendChild(el('div', 'bcap', `장면 ${s.no} · ${s.summary}`));
     const row = el('div', 'ai-row');
     row.appendChild(copyBtn(() => sceneAppPrompt(s), '이 장면 요청문 복사'));
-    const fl = el('label', 'small', '📁 파일로 넣기'); fl.style.cursor = 'pointer';
-    const fi = el('input'); fi.type = 'file'; fi.accept = 'image/*'; fi.style.display = 'none';
-    fi.addEventListener('change', () => { if (fi.files[0]) putBoardFile(s.no, fi.files[0]); });
-    fl.appendChild(fi); row.appendChild(fl);
+    row.appendChild(fileButton('📁 파일로 넣기', f => putBoardFile(s.no, f)));
     if (boardImgs[s.no]) {
       const dl = el('button', 'small', '💾 저장'); dl.addEventListener('click', () => saveBlob(dataUrlToBlob(boardImgs[s.no]), `스토리보드_장면${s.no}.png`, true)); row.appendChild(dl);
-      const rm = el('button', 'small', '빼기'); rm.addEventListener('click', () => { delete boardImgs[s.no]; renderBoards(); }); row.appendChild(rm);
+      const rm = el('button', 'small', '빼기'); rm.addEventListener('click', () => { delete boardImgs[s.no]; saveImgs(); renderBoards(); }); row.appendChild(rm);
     }
     const rb = el('button', 'small', '💳 바로 만들기'); rb.dataset.board = s.no; rb.title = '결제를 켠 키가 필요해요';
     rb.addEventListener('click', () => makeBoards(s.no)); row.appendChild(rb);
@@ -1773,7 +1834,7 @@ function renderBoards() {
 }
 function putBoardFile(no, file) {
   const fr = new FileReader();
-  fr.onload = () => { boardImgs[no] = fr.result; renderBoards(); stMsg('boardMsg', `✓ 장면 ${no} 이미지를 넣었어요.`); };
+  fr.onload = () => { boardImgs[no] = fr.result; saveImgs(); renderBoards(); stMsg('boardMsg', `✓ 장면 ${no} 이미지를 넣었어요.`); };
   fr.readAsDataURL(file);
 }
 function initBoardPaste() {
@@ -1784,9 +1845,11 @@ function initBoardPaste() {
     const fileFromList = [...(cd.files || [])].find(f => /^image\//.test(f.type));
     const it = [...(cd.items || [])].find(i => /^image\//.test(i.type));
     const item = fileFromList ? { getAsFile: () => fileFromList } : it;
-    if (!item) { stMsg('boardMsg', '붙여 넣은 내용에 이미지가 없어요. 제미나이 앱에서 이미지를 길게 누르거나 오른쪽 클릭해 "이미지 복사"를 한 뒤 다시 해 보세요.'); return; }
+    const msgId = pb.dataset.char ? 'charMsg' : 'boardMsg';
+    if (!item) { stMsg(msgId, '붙여 넣은 내용에 이미지가 없어요. 제미나이 앱에서 이미지를 길게 누르거나 오른쪽 클릭해 "이미지 복사"를 한 뒤 다시 해 보세요.'); return; }
     e.preventDefault();
-    putBoardFile(Number(pb.dataset.scene), item.getAsFile());
+    const f = item.getAsFile();
+    if (pb._onFile) pb._onFile(f); else putBoardFile(Number(pb.dataset.scene), f);
     pb.blur();
   });
   $('boardBulk').addEventListener('change', e => {
@@ -1798,9 +1861,13 @@ function initBoardPaste() {
   });
   $('boardSaveAll').addEventListener('click', saveBoardSheet);
 }
+function attachNote() {
+  const withImg = chosenChars().filter(c => charImgs[c.id]).map(c => c.name).concat(refImages.map(r => r.name));
+  return withImg.length ? `\n첨부한 캐릭터 이미지 (첨부 순서대로): ${withImg.map((n, i) => `${i + 1}. ${n}`).join(', ')}. 이 이미지의 얼굴·색·옷을 그대로 유지해 줘.` : '';
+}
 function sceneAppPrompt(s) {
   const cs = chosenChars();
-  return `스토리보드 이미지 한 장만 만들어 줘 (비율 ${$('boardRatio').value}). 첨부한 캐릭터 이미지가 있으면 그 모습을 그대로 유지해 줘. 글자와 말풍선은 넣지 마. 동영상은 만들지 마.
+  return `스토리보드 이미지 한 장만 만들어 줘 (비율 ${$('boardRatio').value}). 첨부한 캐릭터 이미지가 있으면 그 모습을 그대로 유지해 줘. 글자와 말풍선은 넣지 마. 동영상은 만들지 마.${attachNote()}
 
 캐릭터:
 ${cs.map(c => `- ${c.name}: ${c.look}`).join('\n')}
@@ -1838,7 +1905,7 @@ async function saveBoardSheet() {
 }
 function appBoardPrompt() {
   const p = studio.plan;
-  return `아래 영상 기획으로 장면마다 스토리보드 이미지를 한 장씩 만들어 줘 (총 ${p.scenes.length}장, 비율 ${$('boardRatio').value}). 첨부한 캐릭터 이미지가 있으면 그 모습을 그대로 유지하고, 모든 컷에서 캐릭터 디자인이 같게 해 줘. 글자와 말풍선은 넣지 마.
+  return `아래 영상 기획으로 장면마다 스토리보드 이미지를 한 장씩 만들어 줘 (총 ${p.scenes.length}장, 비율 ${$('boardRatio').value}). 첨부한 캐릭터 이미지가 있으면 그 모습을 그대로 유지하고, 모든 컷에서 캐릭터 디자인이 같게 해 줘. 글자와 말풍선은 넣지 마.${attachNote()}
 
 캐릭터:
 ${chosenChars().map(c => `- ${c.name}: ${c.look}`).join('\n')}
@@ -1937,7 +2004,7 @@ function initStudio() {
 
 function studioReset() {
   studio = { want: '', chars: [], stories: [], story: '', len: { by: 'scenes', scenes: 5, dur: '1분' }, plan: null, history: [], changed: [], boardModel: 'gemini-3.1-flash-image', boardRatio: '16:9' };
-  refImages = []; Object.keys(charImgs).forEach(k => delete charImgs[k]); Object.keys(boardImgs).forEach(k => delete boardImgs[k]);
+  refImages = []; Object.keys(charImgs).forEach(k => delete charImgs[k]); Object.keys(boardImgs).forEach(k => delete boardImgs[k]); saveImgs();
   restoreStudio(); save();
 }
 
