@@ -1512,8 +1512,28 @@ const WANT_GROUPS = [
   ['성격', ['밝고 엉뚱한', '시크한', '따뜻한', '용감한', '소심하지만 귀여운', '똑똑한']],
   ['쓰임', ['시리즈 주인공', '단짝·조연', '라이벌·악당', '채널 마스코트']]
 ];
+/* 분석에서 나온 요소 중 '캐릭터 겉모습·그림체' 쪽인지 */
+const LOOK_RE = /디자인|외모|외형|생김|비주얼|그림체|그림 ?스타일|화풍|스타일|색감|색깔|파스텔|질감|푹신|폭신|말랑|털|동글|둥글|통통|귀여운 (?:캐릭터|외모|얼굴|모습)|사랑스러운 캐릭터|사랑스런 캐릭터|눈망울|표정|3D|애니메이션|일러스트|클레이|캐릭터 (?:디자인|모습|외모)/;
+const isLookFactor = f => f && (f.type === 'look' || f.type !== 'story' && LOOK_RE.test(`${f.name} ${f.why || ''}`) && !/스토리|줄거리|전개|반전|공감 ?상황|대사|편집|음악|소리/.test(f.name));
+const chipSafe = v => str(v).replace(/\s*,\s*/g, '·').replace(/\s+/g, ' ').trim();
+function lookFromVideo() {
+  const a = ytState && ytState.analysis || {}, pop = a.popularity || {};
+  const out = [];
+  (pop.factors || []).filter(isLookFactor).forEach(f => out.push(chipSafe(f.name)));
+  const short = (label, v) => { v = chipSafe(v); if (v && v !== '없음') out.push(`${label}(${v.length > 40 ? v.slice(0, 40) + '…' : v})`); };
+  short('원본과 같은 그림 스타일', a.style);
+  short('원본과 같은 색감', a.color);
+  return [...new Set(out)];
+}
 function renderWantChips() {
   const box = $('wantChips'); box.innerHTML = '';
+  const vid = lookFromVideo();
+  if (vid.length) {
+    box.appendChild(el('div', 'group-label', '🔥 이 영상에서 찾은 캐릭터 겉모습·그림체'));
+    const row = el('div', 'chips');
+    vid.forEach(c => { const b = el('button', 'chip wchip', c); b.dataset.w = c; row.appendChild(b); });
+    box.appendChild(row);
+  }
   WANT_GROUPS.forEach(([g, list]) => {
     box.appendChild(el('div', 'group-label', g));
     const row = el('div', 'chips');
@@ -1538,6 +1558,7 @@ async function genChars(onlyRest) {
 ${analysisText()}
 
 사용자가 원하는 새 캐릭터 조건: "${studio.want || '특별한 조건 없음'}"
+${studio.want ? '[필수] 위 조건(겉모습·그림체·색감·질감 등)을 모든 캐릭터의 look, promptKo, promptEn 에 빠짐없이 구체적으로 반영해 줘.' : ''}
 ${keep.length ? '이미 정해진 캐릭터 (겹치지 않게, 같은 세계관에 어울리게): ' + keep.map(c => c.name + ' - ' + c.concept).join(' / ') : ''}
 ${avoid.length ? '이미 나왔던 이름 (다시 쓰지 말 것): ' + avoid.join(', ') : ''}
 
@@ -1604,7 +1625,7 @@ function charAppPrompt(c) {
   return `캐릭터 디자인 이미지 한 장만 만들어 줘 (비율 1:1). 캐릭터 한 명의 전신이 정면에서 잘 보이게, 단순한 밝은 배경으로. 글자·말풍선은 넣지 마. 동영상은 만들지 마.
 
 캐릭터 이름: ${c.name}
-${c.promptKo || c.look}
+${c.promptKo || c.look}${studio.want ? `\n꼭 살릴 느낌: ${studio.want}` : ''}
 ${c.promptEn ? '\n(English) ' + c.promptEn : ''}`;
 }
 async function putCharFile(c, file) {
@@ -1644,13 +1665,11 @@ const ELEM_BASE = ['유머', '귀여움', '댄스', '반전', '감동', '긴장�
 function elemFromVideo() {
   const a = ytState && ytState.analysis || {}, pop = a.popularity || {};
   const out = [];
-  (pop.factors || []).forEach(f => { if (f && f.name) out.push({ label: f.name, value: f.name + (f.why ? ` (${f.why})` : ''), tip: f.why || '' }); });
+  (pop.factors || []).filter(f => !isLookFactor(f)).forEach(f => { if (f && f.name) out.push({ label: f.name, value: f.name + (f.why ? ` (${f.why})` : ''), tip: f.why || '' }); });
   const add = (label, v) => { v = str(v); if (v && v !== '없음') out.push({ label, value: `${label}: ${v}`, tip: v }); };
   add('🎣 초반 훅 따라하기', pop.hook);
   add('✂️ 같은 편집 리듬', a.editing);
   add('🎵 비슷한 소리·음악', a.sound);
-  add('🎨 같은 그림 스타일', a.style);
-  add('🌈 같은 색감·분위기', a.color);
   return out;
 }
 function renderElemChips() {
@@ -1671,7 +1690,7 @@ function renderElemChips() {
     });
     box.appendChild(row);
   };
-  group('🔥 이 영상에서 찾은 요소', elemFromVideo());
+  group('🔥 이 영상에서 찾은 이야기·연출 요소', elemFromVideo());
   group('기본 요소', ELEM_BASE.map(x => ({ label: x, value: x })));
   $('elemText').value = studio.elemText || '';
 }
@@ -2211,7 +2230,7 @@ JSON 객체 하나로만 답해. 키와 내용:
 - sound: 대사, 내레이션, 음악, 효과음의 특징
 - captions: 자막이나 화면 글자의 특징 (없으면 "없음")
 - ratio: 화면 비율 (16:9, 9:16, 1:1 중 추정)
-- popularity: 이 영상과 이 채널이 왜 인기가 있는지. {"summary": "한두 문장 요약", "factors": [{"name": "인기 요인 이름", "why": "왜 사람들이 좋아하는지"}] (3~6개), "audience": "주로 보는 사람들", "hook": "처음 몇 초에 시선을 끄는 방법"}
+- popularity: 이 영상과 이 채널이 왜 인기가 있는지. {"summary": "한두 문장 요약", "factors": [{"name": "인기 요인 이름", "why": "왜 사람들이 좋아하는지", "type": "look(캐릭터 겉모습·그림체·색감·질감) 또는 story(이야기·상황·연출·소리)"}] (3~6개), "audience": "주로 보는 사람들", "hook": "처음 몇 초에 시선을 끄는 방법"}
 - scenes: 장면 순서 배열, 각 항목은 {"time": "0:00~0:05", "what": "무슨 장면인지 한 문장"}. 최대 12개.`;
 }
 
@@ -2244,6 +2263,7 @@ async function analyzeVideo() {
 
 function showAnalysis() {
   const a = ytState.analysis;
+  try { renderWantChips(); } catch (e) {}
   const box = $('ytAnalysis');
   box.innerHTML = '';
   const row = (k, v) => {
