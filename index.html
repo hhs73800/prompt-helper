@@ -142,6 +142,14 @@
   .appbox { border: 2px solid var(--accent); background: var(--accent-soft); border-radius: 12px; padding: 12px 16px; }
   .appbox ol { color: var(--ink); font-size: 16px; padding-left: 22px; }
   .appbox li { margin: 8px 0; }
+  .numstep { display: inline-flex; align-items: center; gap: 18px; margin: 4px 6px; }
+  .stepbtn { width: 56px; height: 48px; font-size: 22px; border-radius: 10px; border: 2px solid var(--line); background: #fff; cursor: pointer; touch-action: manipulation; }
+  .stepbtn:active { background: var(--accent-soft); border-color: var(--accent); }
+  .ai-row input[type=radio] { flex: none; min-width: 0; width: auto; padding: 0; }
+  #stLen .ai-row label { display: inline-flex; align-items: center; gap: 6px; min-width: 150px; }
+  .ai-row #lenScenes { flex: none; min-width: 0; width: 70px; padding: 0; height: 48px; font-size: 22px; text-align: center; border-radius: 10px; border: 2px solid var(--line); -moz-appearance: textfield; }
+  #lenScenes::-webkit-inner-spin-button, #lenScenes::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .bigsel { height: 48px; font-size: 18px; padding: 0 10px; border-radius: 10px; }
   .pastebox { width: 100%; height: 150px; border: 2px dashed var(--line); border-radius: 8px; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--sub); font-size: 14px; padding: 8px; cursor: pointer; background: #fff; }
   .pastebox:focus, .pastebox.over { outline: none; border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
   .poprow { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 17px; }
@@ -316,11 +324,15 @@
       <h3 style="margin:0 0 6px">⏱️ ④ 몇 장면, 몇 분짜리로 만들까요?</h3>
       <div class="ai-row">
         <label><input type="radio" name="lenBy" value="scenes" id="lenByScenes" checked> 장면 수로 정하기</label>
-        <select id="lenScenes"><option>3</option><option>4</option><option selected>5</option><option>6</option><option>8</option><option>10</option><option>12</option><option>15</option></select> 장면
+        <span class="numstep">
+          <button type="button" class="stepbtn" id="lenDown" aria-label="장면 수 1 줄이기">▼</button>
+          <input id="lenScenes" type="number" min="1" max="30" step="1" value="5" inputmode="numeric">
+          <button type="button" class="stepbtn" id="lenUp" aria-label="장면 수 1 늘리기">▲</button>
+        </span> 장면
       </div>
       <div class="ai-row">
         <label><input type="radio" name="lenBy" value="dur" id="lenByDur"> 영상 길이로 정하기</label>
-        <select id="lenDur"><option>15초</option><option>30초</option><option selected>1분</option><option>2분</option><option>3분</option><option>5분</option></select>
+        <select id="lenDur" class="bigsel"><option>10초</option><option>15초</option><option>20초</option><option>25초</option><option>30초</option><option>35초</option><option>40초</option><option>45초</option><option>50초</option><option>55초</option><option selected>1분</option><option>1분 30초</option><option>2분</option><option>3분</option><option>5분</option></select>
       </div>
       <p class="note">플로우 한 클립은 약 8초예요. 1분이면 7~8장면 정도예요.</p>
       <button class="big start" id="planGo">🎬 장면별 기획 만들기</button>
@@ -1986,7 +1998,13 @@ function initStudio() {
     showStep('stLen'); $('stLen').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   document.querySelectorAll('input[name=lenBy]').forEach(r => r.addEventListener('change', () => { studio.len.by = r.value; save(); }));
-  $('lenScenes').addEventListener('change', () => { studio.len.scenes = $('lenScenes').value; studio.len.by = 'scenes'; $('lenByScenes').checked = true; save(); });
+  const setScenes = n => {
+    n = Math.max(1, Math.min(30, Math.round(Number(n) || 5)));
+    $('lenScenes').value = n; studio.len.scenes = n; studio.len.by = 'scenes'; $('lenByScenes').checked = true; save();
+  };
+  $('lenScenes').addEventListener('change', () => setScenes($('lenScenes').value));
+  $('lenUp').addEventListener('click', () => setScenes(Number($('lenScenes').value) + 1));
+  $('lenDown').addEventListener('click', () => setScenes(Number($('lenScenes').value) - 1));
   $('lenDur').addEventListener('change', () => { studio.len.dur = $('lenDur').value; studio.len.by = 'dur'; $('lenByDur').checked = true; save(); });
   $('planGo').addEventListener('click', genPlan);
   $('reviseGo').addEventListener('click', revisePlan);
@@ -2019,7 +2037,7 @@ function restoreStudio() {
   if (studio.stories.length || studio.story) { showStep('stStory'); renderStories(); }
   $('storyText').value = studio.story || '';
   if (studio.story) showStep('stLen');
-  $('lenScenes').value = String(studio.len.scenes); $('lenDur').value = studio.len.dur;
+  $('lenScenes').value = String(studio.len.scenes); $('lenDur').value = studio.len.dur; if (!$('lenDur').value) $('lenDur').value = '1분';
   (studio.len.by === 'dur' ? $('lenByDur') : $('lenByScenes')).checked = true;
   $('boardModel').value = studio.boardModel || 'gemini-3.1-flash-image'; $('boardRatio').value = studio.boardRatio || '16:9';
   if (studio.plan) { showStep('stPlan'); showStep('stBoard'); renderPlan(); renderBoards(); renderRefs(); }
