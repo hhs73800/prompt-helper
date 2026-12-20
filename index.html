@@ -139,6 +139,11 @@
   a.small { text-decoration: none; color: var(--ink); display: inline-block; }
   .iprompt { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
   .iplabel { font-weight: 700; font-size: 15px; color: var(--accent); }
+  .bstep { display: flex; gap: 14px; align-items: flex-start; border: 2px solid var(--line); border-radius: 12px; padding: 14px; margin: 10px 0; background: #fff; }
+  .bnum { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 22px; font-weight: bold; display: flex; align-items: center; justify-content: center; }
+  .bbody { flex: 1; min-width: 0; font-size: 17px; }
+  .btnlink { display: inline-block; padding: 10px 18px; border-radius: 10px; border: 2px solid var(--accent); color: var(--accent); text-decoration: none; font-weight: bold; }
+  .sheet img { width: 100%; border-radius: 10px; border: 1px solid var(--line); margin-top: 8px; }
   .appbox { border: 2px solid var(--accent); background: var(--accent-soft); border-radius: 12px; padding: 12px 16px; }
   .appbox ol { color: var(--ink); font-size: 16px; padding-left: 22px; }
   .appbox li { margin: 8px 0; }
@@ -354,39 +359,51 @@
     </div>
 
     <div class="card" id="stBoard" style="display:none">
-      <h3 style="margin:0 0 6px">🎨 ⑤ 스토리보드 이미지 만들기</h3>
-      <p class="desc">구독 중인 <b>제미나이 앱</b>에서 만들고, 만든 이미지를 여기로 다시 가져와 장면 순서대로 모아 볼 수 있어요.</p>
+      <h3 style="margin:0 0 6px">🎨 ⑤ 스토리보드 만들기</h3>
+      <p class="desc">스토리보드는 <b>모든 장면을 작은 칸으로 모은 그림 한 장</b>이에요. 내 제미나이 앱에서 만들어 여기로 가져오면 돼요.</p>
 
-      <div class="appbox">
-        <div class="iplabel" style="font-size:18px">📱 제미나이 앱에서 만들기 (추천 · 추가 비용 없음)</div>
-        <div class="ai-row">
-          <span style="font-size:16px;color:var(--sub)">화면 비율</span>
-          <select id="boardRatio"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option></select>
+      <div class="bstep">
+        <div class="bnum">1</div>
+        <div class="bbody">
+          <b>요청문 복사</b>
+          <div class="note">고른 캐릭터와 모든 장면의 이미지 프롬프트가 한 요청문에 들어가요.</div>
+          <div class="ai-row">
+            <button class="small primary" id="boardAppCopy" style="font-size:18px;padding:10px 18px">📋 요청문 복사</button>
+            <span class="note">칸 비율</span>
+            <select id="boardRatio"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option></select>
+          </div>
         </div>
-        <ol>
-          <li><button class="small primary" id="boardAppCopy">📋 전체 요청문 복사 (캐릭터 + 모든 장면)</button><br><span class="note">장면이 많으면 앱이 한 번에 다 못 만들 때가 있어요. 그럴 땐 아래 장면 칸마다 있는 "이 장면 요청문 복사"로 한 장씩 만드세요.</span></li>
-          <li><a href="https://gemini.google.com/app" target="_blank" rel="noopener">제미나이 앱 열기</a>를 눌러요. 아래 "참고할 캐릭터"에 이미지가 있으면 먼저 첨부(+ 버튼)하고(앱에 없으면 💾 저장으로 사진에 저장해 두었다가 첨부), 복사한 요청문을 붙여 넣어 보내요. 요청문에 첨부 순서가 적혀 있어요.</li>
-          <li>만들어진 이미지를 앱에서 <b>복사</b>하거나 <b>저장</b>한 뒤, 아래 장면 칸에 넣어요.
-            <ul class="note" style="margin:4px 0">
-              <li>복사했다면: 장면 칸의 점선 상자를 한 번 누르고 <b>Ctrl+V</b></li>
-              <li>저장했다면: 장면 칸의 "📁 파일로 넣기", 또는 여러 장을 한꺼번에 <label class="small" style="cursor:pointer">📁 여러 장 순서대로 넣기<input type="file" id="boardBulk" accept="image/*" multiple style="display:none"></label></li>
-            </ul>
-          </li>
-        </ol>
       </div>
 
-      <h4 style="margin:16px 0 4px">참고할 캐릭터</h4>
-      <div id="refList" class="refs"></div>
-      <div class="ai-row">
-        <label class="small" style="cursor:pointer">📁 다른 곳에서 만든 캐릭터 이미지 넣기<input type="file" id="refFile" accept="image/*" multiple style="display:none"></label>
+      <div class="bstep">
+        <div class="bnum">2</div>
+        <div class="bbody">
+          <b>제미나이 앱에 붙여 넣기</b>
+          <div class="ai-row"><a class="btnlink" href="https://gemini.google.com/app" target="_blank" rel="noopener">🌐 제미나이 앱 열기</a></div>
+          <div class="note" id="refHint">아래 캐릭터 이미지를 순서대로 먼저 첨부(+ 버튼)하고, 복사한 요청문을 붙여 넣어 보내요.</div>
+          <div id="refList" class="refs"></div>
+        </div>
       </div>
 
-      <div class="ai-row" style="margin-top:14px">
-        <h4 style="margin:0;flex:1">🗂️ 장면별 스토리보드</h4>
-        <button class="small primary" id="boardSaveAll">💾 한 장으로 모아 저장</button>
+      <div class="bstep">
+        <div class="bnum">3</div>
+        <div class="bbody">
+          <b>만들어진 스토리보드 가져오기</b>
+          <div class="note">앱에서 이미지를 복사해 점선 상자에 붙여 넣거나, 저장한 파일을 넣어요.</div>
+          <div id="sheetBox"></div>
+          <div class="info" id="boardMsg" style="display:none"></div>
+        </div>
       </div>
-      <div class="info" id="boardMsg" style="display:none"></div>
-      <div id="boardGrid" class="bgrid"></div>
+
+      <details class="ai" style="margin-top:16px">
+        <summary>더 보기: 장면을 한 장씩 따로 만들기 · 캐릭터 이미지 추가</summary>
+        <div class="ai-row">
+          <label class="small" style="cursor:pointer">📁 다른 곳에서 만든 캐릭터 이미지 넣기<input type="file" id="refFile" accept="image/*" multiple style="display:none"></label>
+          <label class="small" style="cursor:pointer">📁 장면 이미지 여러 장 순서대로 넣기<input type="file" id="boardBulk" accept="image/*" multiple style="display:none"></label>
+          <button class="small" id="boardSaveAll">💾 장면 이미지를 한 장으로 모아 저장</button>
+        </div>
+        <div id="boardGrid" class="bgrid"></div>
+      </details>
 
       <details class="ai" style="margin-top:16px">
         <summary>💳 프로그램에서 바로 만들기 (보조 · 구글 결제 필요)</summary>
@@ -1402,7 +1419,7 @@ function saveImgs() {
   catch (e) { if (!imgSaveWarned) { imgSaveWarned = true; console.warn('이미지 보관 공간 부족', e); } }
 }
 /* 이미지를 적당한 크기(긴 변 1024px)로 줄여서 dataURL 로 */
-function fileToSmallDataUrl(file) {
+function fileToSmallDataUrl(file, maxSide) {
   return new Promise((resolve, reject) => {
     const fr = new FileReader();
     fr.onerror = () => reject(fr.error);
@@ -1410,7 +1427,7 @@ function fileToSmallDataUrl(file) {
       const img = new Image();
       img.onerror = () => resolve(fr.result);
       img.onload = () => {
-        const k = Math.min(1, 1024 / Math.max(img.width, img.height));
+        const k = Math.min(1, (maxSide || 1024) / Math.max(img.width, img.height));
         const cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
         const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
         resolve(cv.toDataURL('image/jpeg', 0.9));
@@ -1655,7 +1672,7 @@ JSON 으로만: ${PLAN_SHAPE}`;
       studio.history = []; studio.plan = cleanPlan(r); studio.changed = []; Object.keys(boardImgs).forEach(k => delete boardImgs[k]); saveImgs();
       if (/9:16/.test(studio.plan.ratio)) studio.boardRatio = '9:16';
       renderPlan(); save();
-      showStep('stPlan'); showStep('stBoard'); renderRefs();
+      showStep('stPlan'); showStep('stBoard'); renderRefs(); renderBoards();
       stMsg('planMsg', `✓ ${studio.plan.scenes.length}개 장면으로 기획했어요.`);
       $('stPlan').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) { stMsg('planMsg', '⚠️ ' + errText(e)); }
@@ -1728,6 +1745,7 @@ JSON 으로만: {"changed": [고친 장면 번호들], "note": "무엇을 고쳤
       if (studio.history.length > 20) studio.history.shift();
       studio.plan = next; studio.changed = changed;
       Object.keys(boardImgs).forEach(k => { if (changed.includes(Number(k))) delete boardImgs[k]; }); saveImgs();
+      if (boardImgs.sheet) stMsg('boardMsg', '기획이 바뀌었어요. 스토리보드를 새로 만들려면 1번부터 다시 하고, 3번에서 "다른 이미지로 바꾸기"를 누르세요.');
       renderPlan(); renderBoards(); save();
       $('reviseText').value = '';
       stMsg('reviseMsg', '✓ ' + (str(r.note) || '고쳤어요.') + (changed.length ? ` (바뀐 장면: ${changed.join(', ')})` : ''));
@@ -1746,7 +1764,9 @@ function undoPlan() {
 /* ---------- 9. 스토리보드 이미지 ---------- */
 function renderRefs() {
   const box = $('refList'); if (!box) return; box.innerHTML = '';
-  chosenChars().forEach(c => {
+  const n = chosenChars().filter(c => charImgs[c.id]).length + refImages.length;
+  if ($('refHint')) $('refHint').textContent = n ? `아래 캐릭터 이미지 ${n}장을 왼쪽부터 순서대로 먼저 첨부(+ 버튼)하고, 복사한 요청문을 붙여 넣어 보내요. (앱에 이미지가 없으면 💾 저장 후 첨부)` : '캐릭터 이미지가 없어도 괜찮아요. 요청문만 붙여 넣어 보내면 돼요. (캐릭터 이미지를 넣으면 더 똑같이 그려요)';
+  const cs = chosenChars(); cs.filter(c => charImgs[c.id]).concat(cs.filter(c => !charImgs[c.id])).forEach(c => {
     const d = el('div', 'ref');
     if (charImgs[c.id]) { const im = el('img'); im.src = charImgs[c.id]; d.appendChild(im); }
     else d.appendChild(el('div', 'noimg', '이미지 없음 · 설명으로 그려요'));
@@ -1820,7 +1840,24 @@ async function makeBoards(only) {
     stMsg(m, `✓ 스토리보드 ${done}장을 만들었어요. 이미지를 누르면 크게 볼 수 있고, 저장 버튼으로 내려받을 수 있어요.`);
   });
 }
+function renderSheet() {
+  const box = $('sheetBox'); if (!box) return; box.innerHTML = '';
+  const put = f => fileToSmallDataUrl(f, 2048).then(u => { boardImgs.sheet = u; saveImgs(); renderSheet(); stMsg('boardMsg', '✓ 스토리보드를 넣었어요. 💾 저장으로 사진/파일에 보관할 수 있어요.'); });
+  if (boardImgs.sheet) {
+    const d = el('div', 'sheet'); const a = el('a'); a.href = boardImgs.sheet; a.target = '_blank';
+    const im = el('img'); im.src = boardImgs.sheet; im.alt = '스토리보드'; a.appendChild(im); d.appendChild(a); box.appendChild(d);
+  } else box.appendChild(makePasteBox({ sheet: '1' }, put));
+  const row = el('div', 'ai-row');
+  row.appendChild(fileButton(boardImgs.sheet ? '📁 다른 이미지로 바꾸기' : '📁 파일로 넣기', put));
+  if (boardImgs.sheet) {
+    const t = safeName(studio.plan && studio.plan.title || '모음');
+    const dl = el('button', 'small primary', '💾 저장'); dl.addEventListener('click', () => saveBlob(dataUrlToBlob(boardImgs.sheet), `스토리보드_${t}.jpg`, true)); row.appendChild(dl);
+    const rm = el('button', 'small', '빼기'); rm.addEventListener('click', () => { delete boardImgs.sheet; saveImgs(); renderSheet(); }); row.appendChild(rm);
+  }
+  box.appendChild(row);
+}
 function renderBoards() {
+  renderSheet();
   const box = $('boardGrid'); if (!box || !studio.plan) return; box.innerHTML = '';
   studio.plan.scenes.forEach(s => {
     const c = el('div', 'bcell');
@@ -1916,13 +1953,22 @@ async function saveBoardSheet() {
   stMsg('boardMsg', `✓ ${have.length}개 장면을 한 장으로 모아 저장했어요.`);
 }
 function appBoardPrompt() {
-  const p = studio.plan;
-  return `아래 영상 기획으로 장면마다 스토리보드 이미지를 한 장씩 만들어 줘 (총 ${p.scenes.length}장, 비율 ${$('boardRatio').value}). 첨부한 캐릭터 이미지가 있으면 그 모습을 그대로 유지하고, 모든 컷에서 캐릭터 디자인이 같게 해 줘. 글자와 말풍선은 넣지 마.${attachNote()}
+  const p = studio.plan, n = p.scenes.length, ratio = $('boardRatio').value;
+  const cols = n <= 3 ? n : (ratio === '9:16' ? Math.min(5, Math.ceil(n / 2)) : (n === 4 ? 2 : Math.min(4, Math.ceil(Math.sqrt(n * 1.3)))));
+  const rows = Math.ceil(n / cols);
+  const cs = chosenChars();
+  return `스토리보드 이미지 "한 장"을 만들어 줘. 한 장의 이미지 안에 아래 ${n}개 장면을 작은 칸(패널)으로 나란히 배치한 스토리보드야.
+- 배치: ${rows}줄 × ${cols}칸 격자, 왼쪽 위부터 장면 순서대로 (1번 → ${n}번)
+- 칸 하나의 비율: ${ratio}, 칸 사이에 얇은 흰 여백
+- 칸마다 왼쪽 위 모서리에 장면 번호 숫자만 작게. 그 밖의 글자·자막·말풍선은 넣지 마.
+- 모든 칸에서 캐릭터의 얼굴·색·옷·그림체를 똑같이 유지해 줘.
+- 이미지는 이 한 장만 만들고, 장면별로 따로 만들거나 동영상을 만들지 마.${attachNote()}
 
 캐릭터:
-${chosenChars().map(c => `- ${c.name}: ${c.look}`).join('\n')}
+${cs.map(c => `- ${c.name}: ${c.look || c.concept}`).join('\n') || '- (기획의 등장인물 그대로)'}
 
-` + p.scenes.map(s => `장면 ${s.no}: ${s.imagePromptKo || s.boardPrompt || s.summary}`).join('\n\n') + '\n\n동영상은 만들지 말고, 장면마다 이미지 한 장씩만 만들어 줘.';
+장면:
+` + p.scenes.map(s => `${s.no}. ${s.imagePromptKo || s.boardPrompt || s.summary}`).join('\n');
 }
 
 /* 이미지 만들기 (나노 바나나 계열). 새 방식 → 예전 방식 순서로 시도 */
