@@ -135,6 +135,21 @@
   .ref input { width: 100%; font-size: 14px; margin: 4px 0; padding: 4px; }
   .rname { font-weight: 700; text-align: center; }
   .noimg { width: 130px; height: 130px; border: 1px dashed var(--line); border-radius: 8px; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--sub); font-size: 13px; padding: 6px; }
+  .wlist { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
+  .wcard { border: 2px solid var(--line); border-radius: 14px; padding: 14px; background: #fff; }
+  .wcard.next { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .wcard.done { border-color: var(--ok); background: #f1faf5; }
+  .whead { display: flex; align-items: center; gap: 12px; }
+  .whead .bnum { width: 46px; height: 46px; font-size: 24px; }
+  .wcard.done .bnum { background: var(--ok); }
+  .wsum { flex: 1; font-size: 17px; }
+  .wsec { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
+  .wsec > b { font-size: 16px; }
+  .wbtns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+  .wbtns .copy, .wbtns .btnlink, .wbtns label.small { font-size: 17px; padding: 12px 16px; min-height: 48px; display: inline-flex; align-items: center; }
+  .wimg img { width: 100%; max-width: 520px; border-radius: 10px; border: 1px solid var(--line); margin-top: 8px; }
+  .wdone { display: inline-flex; align-items: center; gap: 10px; font-size: 18px; font-weight: bold; padding: 10px 16px; border: 2px solid var(--ok); border-radius: 12px; cursor: pointer; }
+  .wdone input { width: 26px; height: 26px; }
   .bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
   .bcell img { width: 100%; border-radius: 8px; border: 1px solid var(--line); }
   .big-noimg { width: 100%; height: 150px; }
@@ -404,13 +419,10 @@
       </div>
 
       <details class="ai" style="margin-top:16px">
-        <summary>더 보기: 장면을 한 장씩 따로 만들기 · 캐릭터 이미지 추가</summary>
+        <summary>더 보기: 다른 곳에서 만든 캐릭터 이미지 추가</summary>
         <div class="ai-row">
           <label class="small" style="cursor:pointer">📁 다른 곳에서 만든 캐릭터 이미지 넣기<input type="file" id="refFile" accept="image/*" multiple style="display:none"></label>
-          <label class="small" style="cursor:pointer">📁 장면 이미지 여러 장 순서대로 넣기<input type="file" id="boardBulk" accept="image/*" multiple style="display:none"></label>
-          <button class="small" id="boardSaveAll">💾 장면 이미지를 한 장으로 모아 저장</button>
         </div>
-        <div id="boardGrid" class="bgrid"></div>
       </details>
 
       <details class="ai" style="margin-top:16px">
@@ -438,6 +450,17 @@
       <button class="big start" id="remakeGo">✨ 이대로 아래 항목 채우기</button>
       <div class="info" id="remakeMsg" style="display:none"></div>
     </div>
+    <div class="card" id="stWork" style="display:none">
+      <h3 style="margin:0 0 6px">🎬 ⑥ 장면별 작업 카드 (Flow에서 한 장면씩)</h3>
+      <p class="desc">스토리보드가 마음에 들면, 아래 카드를 <b>1번부터 차례로</b> 하나씩 하면 돼요. 카드마다 ① 장면 이미지 만들기 → ② 장면 이미지 넣기 → ③ Flow에서 영상 만들기 → ④ 완료 체크.</p>
+      <div class="ai-row">
+        <b id="workProgress" style="flex:1;font-size:18px"></b>
+        <a class="btnlink" href="https://labs.google/fx/tools/flow" target="_blank" rel="noopener">🌊 Flow 열기</a>
+        <button class="small" id="boardSaveAll">💾 장면 이미지 한 장으로 모아 저장</button>
+      </div>
+      <div id="boardGrid" class="wlist"></div>
+    </div>
+
     <div class="card" id="clipCard" style="display:none">
       <h3 style="margin:0 0 6px">🎞️ 추천 클립 나누기 (Flow에서 클립마다 하나씩 만들기)</h3>
       <div id="clipList"></div>
@@ -1779,10 +1802,10 @@ JSON 으로만: ${PLAN_SHAPE}`;
     try {
       const r = await callGemini(prompt);
       if (!r || !Array.isArray(r.scenes) || !r.scenes.length) throw new GeminiError('제미나이의 답에 장면이 없었어요. 다시 한 번 눌러 보세요.', 'empty');
-      studio.history = []; studio.plan = cleanPlan(r); studio.changed = []; Object.keys(boardImgs).forEach(k => delete boardImgs[k]); saveImgs();
+      studio.history = []; studio.plan = cleanPlan(r); studio.changed = []; studio.done = {}; Object.keys(boardImgs).forEach(k => delete boardImgs[k]); saveImgs();
       if (/9:16/.test(studio.plan.ratio)) studio.boardRatio = '9:16';
       renderPlan(); save();
-      showStep('stPlan'); showStep('stBoard'); renderRefs(); renderBoards();
+      showStep('stPlan'); showStep('stBoard'); showStep('stWork'); renderRefs(); renderBoards();
       stMsg('planMsg', `✓ ${studio.plan.scenes.length}개 장면으로 기획했어요.`);
       $('stPlan').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) { stMsg('planMsg', '⚠️ ' + errText(e)); }
@@ -1855,6 +1878,7 @@ JSON 으로만: {"changed": [고친 장면 번호들], "note": "무엇을 고쳤
       if (studio.history.length > 20) studio.history.shift();
       studio.plan = next; studio.changed = changed;
       Object.keys(boardImgs).forEach(k => { if (changed.includes(Number(k))) delete boardImgs[k]; }); saveImgs();
+      if (studio.done) changed.forEach(n => delete studio.done[n]);
       if (boardImgs.sheet) stMsg('boardMsg', '기획이 바뀌었어요. 스토리보드를 새로 만들려면 1번부터 다시 하고, 3번에서 "다른 이미지로 바꾸기"를 누르세요.');
       renderPlan(); renderBoards(); save();
       $('reviseText').value = '';
@@ -1966,28 +1990,82 @@ function renderSheet() {
   }
   box.appendChild(row);
 }
+function sceneChars(s) {
+  const cs = chosenChars();
+  const inScene = cs.filter(c => c.name && str(s.characters).includes(c.name));
+  return inScene.length ? inScene : cs;
+}
+function flowPrompt(s) {
+  const cs = sceneChars(s);
+  return `${s.videoPrompt || s.boardPrompt || s.summary}
+${cs.length ? `Characters (keep exactly the same design as the reference images): ${cs.map(c => `${c.name} — ${c.promptEn || c.look}`).join(' | ')}` : ''}
+Aspect ratio ${$('boardRatio').value}. No on-screen text, no captions, no subtitles.`;
+}
 function renderBoards() {
   renderSheet();
   const box = $('boardGrid'); if (!box || !studio.plan) return; box.innerHTML = '';
-  studio.plan.scenes.forEach(s => {
-    const c = el('div', 'bcell');
+  studio.done = studio.done || {};
+  const scenes = studio.plan.scenes;
+  const nextNo = (scenes.find(s => !studio.done[s.no]) || {}).no;
+  const doneN = scenes.filter(s => studio.done[s.no]).length;
+  if ($('workProgress')) $('workProgress').textContent = doneN === scenes.length ? `🎉 ${scenes.length}개 장면 모두 완료!` : `진행: ${doneN} / ${scenes.length} 장면 완료 · 다음은 ${nextNo}번`;
+  scenes.forEach(s => {
+    const done = !!studio.done[s.no];
+    const c = el('div', 'wcard' + (done ? ' done' : s.no === nextNo ? ' next' : ''));
+    c.id = 'wcard' + s.no;
+    const head = el('div', 'whead');
+    head.appendChild(el('div', 'bnum', done ? '✓' : String(s.no)));
+    const sm = el('div', 'wsum'); sm.append(el('b', null, `장면 ${s.no}`), document.createTextNode(` ${s.time ? '(' + s.time + ') ' : ''}${s.summary}`));
+    head.appendChild(sm); c.appendChild(head);
+    const cs = sceneChars(s);
+    const withImg = cs.filter(c2 => charImgs[c2.id]);
+
+    // ① 장면 이미지 만들기 (제미나이 앱)
+    const s1 = el('div', 'wsec'); s1.appendChild(el('b', null, '① 장면 이미지 만들기 (제미나이 앱)'));
+    s1.appendChild(el('div', 'note', withImg.length ? `첨부할 캐릭터 이미지: ${withImg.map((x, i) => `${i + 1}. ${x.name}`).join(', ')} (이 순서로 먼저 첨부)` : '캐릭터 이미지 없이 요청문만 붙여 넣어도 돼요.'));
+    const b1 = el('div', 'wbtns');
+    b1.appendChild(copyBtn(() => sceneAppPrompt(s), '📋 장면 이미지 요청문 복사'));
+    const ga = el('a', 'btnlink', '🌐 제미나이 앱'); ga.href = 'https://gemini.google.com/app'; ga.target = '_blank'; ga.rel = 'noopener'; b1.appendChild(ga);
+    s1.appendChild(b1); c.appendChild(s1);
+
+    // ② 장면 이미지 넣기
+    const s2 = el('div', 'wsec'); s2.appendChild(el('b', null, `② 만든 이미지를 장면 ${s.no}에 넣기`));
+    if (boardImgs[s.no]) { const w = el('div', 'wimg'); const im = el('img'); im.src = boardImgs[s.no]; im.alt = `장면 ${s.no}`; w.appendChild(im); s2.appendChild(w); }
+    else s2.appendChild(makePasteBox({ scene: s.no }, f => putBoardFile(s.no, f)));
+    const b2 = el('div', 'wbtns');
+    b2.appendChild(fileButton(boardImgs[s.no] ? '📁 다른 이미지로 바꾸기' : `📁 장면 ${s.no} 파일로 넣기`, f => putBoardFile(s.no, f)));
     if (boardImgs[s.no]) {
-      const a = el('a'); a.href = boardImgs[s.no]; a.target = '_blank';
-      const im = el('img'); im.src = boardImgs[s.no]; a.appendChild(im); c.appendChild(a);
-    } else {
-      c.appendChild(makePasteBox({ scene: s.no }, f => putBoardFile(s.no, f)));
+      const dl = el('button', 'small', '💾 저장'); dl.addEventListener('click', () => saveBlob(dataUrlToBlob(boardImgs[s.no]), `장면${s.no}.jpg`, true)); b2.appendChild(dl);
+      const rm = el('button', 'small', '빼기'); rm.addEventListener('click', () => { delete boardImgs[s.no]; saveImgs(); renderBoards(); }); b2.appendChild(rm);
     }
-    c.appendChild(el('div', 'bcap', `장면 ${s.no} · ${s.summary}`));
-    const row = el('div', 'ai-row');
-    row.appendChild(copyBtn(() => sceneAppPrompt(s), '이 장면 요청문 복사'));
-    row.appendChild(fileButton('📁 파일로 넣기', f => putBoardFile(s.no, f)));
-    if (boardImgs[s.no]) {
-      const dl = el('button', 'small', '💾 저장'); dl.addEventListener('click', () => saveBlob(dataUrlToBlob(boardImgs[s.no]), `스토리보드_장면${s.no}.png`, true)); row.appendChild(dl);
-      const rm = el('button', 'small', '빼기'); rm.addEventListener('click', () => { delete boardImgs[s.no]; saveImgs(); renderBoards(); }); row.appendChild(rm);
-    }
-    const rb = el('button', 'small', '💳 바로 만들기'); rb.dataset.board = s.no; rb.title = '결제를 켠 키가 필요해요';
-    rb.addEventListener('click', () => makeBoards(s.no)); row.appendChild(rb);
-    c.appendChild(row);
+    s2.appendChild(b2); c.appendChild(s2);
+
+    // ③ Flow 에서 영상 만들기
+    const s3 = el('div', 'wsec'); s3.appendChild(el('b', null, '③ Flow에서 이 장면 영상 만들기'));
+    s3.appendChild(el('div', 'note', boardImgs[s.no]
+      ? `Flow에서 "Frames to Video(프레임으로 영상)"를 고르고 위 장면 ${s.no} 이미지(💾 저장한 것)를 첫 프레임으로 넣은 뒤, 영상 프롬프트를 붙여 넣어요.`
+      : (withImg.length ? `Flow에서 "Ingredients to Video(재료로 영상)"를 고르고 캐릭터 이미지 ${withImg.map((x, i) => `${i + 1}. ${x.name}`).join(', ')}를 넣은 뒤, 영상 프롬프트를 붙여 넣어요.` : 'Flow에서 영상 프롬프트를 붙여 넣어요. (장면 이미지를 먼저 넣으면 캐릭터가 더 똑같이 나와요)')));
+    const b3 = el('div', 'wbtns');
+    b3.appendChild(copyBtn(() => flowPrompt(s), '🎥 영상 프롬프트 복사 (Flow용)'));
+    const fa = el('a', 'btnlink', '🌊 Flow 열기'); fa.href = 'https://labs.google/fx/tools/flow'; fa.target = '_blank'; fa.rel = 'noopener'; b3.appendChild(fa);
+    s3.appendChild(b3);
+    const pv = el('details', 'cprompt'); pv.appendChild(el('summary', null, '영상 프롬프트 내용 보기'));
+    pv.appendChild(el('div', 'outbox small-out', flowPrompt(s))); s3.appendChild(pv);
+    c.appendChild(s3);
+
+    // ④ 완료
+    const s4 = el('div', 'wsec');
+    const lb = el('label', 'wdone'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = done;
+    cb.addEventListener('change', () => {
+      studio.done[s.no] = cb.checked; save(); renderBoards();
+      const nx = studio.plan.scenes.find(x => !studio.done[x.no]);
+      if (cb.checked && nx && $('wcard' + nx.no)) $('wcard' + nx.no).scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    lb.append(cb, document.createTextNode(done ? '이 장면 영상 완료!' : '④ 이 장면 영상 다 만들었어요'));
+    s4.appendChild(lb);
+    const rb = el('button', 'small', '💳 바로 만들기'); rb.dataset.board = s.no; rb.title = '결제를 켠 키가 필요해요'; rb.style.display = 'none';
+    rb.addEventListener('click', () => makeBoards(s.no)); s4.appendChild(rb);
+    c.appendChild(s4);
     box.appendChild(c);
   });
 }
@@ -2010,13 +2088,6 @@ function initBoardPaste() {
     const f = item.getAsFile();
     if (pb._onFile) pb._onFile(f); else putBoardFile(Number(pb.dataset.scene), f);
     pb.blur();
-  });
-  $('boardBulk').addEventListener('change', e => {
-    const files = [...e.target.files].filter(f => /^image\//.test(f.type)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-    const empty = studio.plan ? studio.plan.scenes.filter(s => !boardImgs[s.no]).map(s => s.no) : [];
-    files.slice(0, empty.length).forEach((f, i) => putBoardFile(empty[i], f));
-    stMsg('boardMsg', files.length ? `✓ ${Math.min(files.length, empty.length)}장을 비어 있는 장면에 순서대로 넣었어요 (파일 이름 순서).` : '');
-    e.target.value = '';
   });
   $('boardSaveAll').addEventListener('click', saveBoardSheet);
 }
@@ -2183,7 +2254,7 @@ function studioReset() {
 }
 
 function restoreStudio() {
-  ['stChars', 'stStory', 'stLen', 'stPlan', 'stBoard'].forEach(id => $(id).style.display = 'none');
+  ['stChars', 'stStory', 'stLen', 'stPlan', 'stBoard', 'stWork'].forEach(id => $(id).style.display = 'none');
   $('wantBox').style.display = 'none'; $('remakeCard').style.display = 'none';
   $('askYes').classList.remove('on'); $('askNo').classList.remove('on');
   $('wantText').value = studio.want || ''; syncWant();
@@ -2197,7 +2268,7 @@ function restoreStudio() {
   $('lenScenes').value = String(studio.len.scenes); $('lenDur').value = studio.len.dur; if (!$('lenDur').value) $('lenDur').value = '1분';
   (studio.len.by === 'dur' ? $('lenByDur') : $('lenByScenes')).checked = true;
   $('boardModel').value = studio.boardModel || 'gemini-3.1-flash-image'; $('boardRatio').value = studio.boardRatio || '16:9';
-  if (studio.plan) { showStep('stPlan'); showStep('stBoard'); renderPlan(); renderBoards(); renderRefs(); }
+  if (studio.plan) { showStep('stPlan'); showStep('stBoard'); showStep('stWork'); renderPlan(); renderBoards(); renderRefs(); }
 }
 
 /* ---------- 유튜브 영상 분석 → 다시 만들기 ---------- */
