@@ -155,6 +155,7 @@
   .ai-row #lenScenes { flex: none; min-width: 0; width: 70px; padding: 0; height: 48px; font-size: 22px; text-align: center; border-radius: 10px; border: 2px solid var(--line); -moz-appearance: textfield; }
   #lenScenes::-webkit-inner-spin-button, #lenScenes::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   .bigsel { height: 48px; font-size: 18px; padding: 0 10px; border-radius: 10px; }
+  .wide-in { width: 100%; font-size: 17px; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--line); font-family: inherit; margin: 8px 0; }
   .pastebox { width: 100%; height: 150px; border: 2px dashed var(--line); border-radius: 8px; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--sub); font-size: 14px; padding: 8px; cursor: pointer; background: #fff; }
   .pastebox:focus, .pastebox.over { outline: none; border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
   .poprow { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 17px; }
@@ -317,8 +318,12 @@
 
     <div class="card" id="stStory" style="display:none">
       <h3 style="margin:0 0 6px">📖 ③ 어떤 이야기로 만들까요?</h3>
+      <p class="desc">이야기에 꼭 넣고 싶은 요소를 골라 주세요. 여러 개 골라도 되고, 직접 적어도 돼요. (안 골라도 괜찮아요)</p>
+      <div id="elemChips"></div>
+      <div class="group-label">✍️ 생각나는 것 자유롭게 적기</div>
+      <textarea id="elemText" class="wide-in" rows="3" placeholder="예: 마지막에 다 같이 춤추기, 엄마한테 혼나는 장면, 비 오는 날 이야기"></textarea>
+      <button class="big start" id="storyGo">✨ 이 요소로 스토리 예시 3개 만들기</button>
       <div id="storyList"></div>
-      <div class="ai-row"><button class="small" id="storyGo">🔄 스토리 예시 다시 만들기</button></div>
       <p class="desc" style="margin-top:12px">정한 스토리 (예시를 고르면 여기 들어가요. 고치거나 직접 써도 돼요)</p>
       <textarea id="storyText" rows="4" placeholder="예: 겁 많은 고양이 '보리'가 처음으로 혼자 마트에 심부름을 가는 이야기"></textarea>
       <button class="big start" id="storyNext">이 스토리로 다음 단계 →</button>
@@ -1621,23 +1626,65 @@ async function genStories() {
 참고 영상 분석(인기 요인 포함): ${analysisText()}
 등장 캐릭터: ${JSON.stringify(cs.map(c => ({ name: c.name, concept: c.concept, look: c.look, personality: c.personality })))}
 
-이 캐릭터들로 만들 짧은 영상 스토리 예시 3개를 서로 다른 방향으로 제안해 줘. 원본의 인기 요인(초반 훅, 반전, 공감 포인트 등)을 살리되 내용은 새롭게.
-JSON 으로만: {"stories": [{"title": "제목", "logline": "한 줄 요약", "story": "처음-중간-끝이 보이게 4~6문장"}]}`;
+이 캐릭터들로 만들 짧은 영상 스토리 예시 3개를 서로 다른 방향으로 제안해 줘.${elemPromptText()}
+ 원본의 인기 요인(초반 훅, 반전, 공감 포인트 등)을 살리되 내용은 새롭게.
+JSON 으로만: {"stories": [{"title": "제목", "logline": "한 줄 요약", "story": "처음-중간-끝이 보이게 4~6문장", "uses": "고른 요소가 각각 어디에 들어갔는지 짧게 (고른 요소가 없으면 빈 문자열)"}]}`;
   await busy($('storyGo'), '스토리 예시를 만드는 중', async () => {
     try {
       const r = await callGemini(prompt);
-      studio.stories = (r.stories || []).slice(0, 3).map(s => ({ title: str(s.title), logline: str(s.logline), story: str(s.story) }));
+      studio.stories = (r.stories || []).slice(0, 3).map(s => ({ title: str(s.title), logline: str(s.logline), story: str(s.story), uses: str(s.uses) }));
       if (!studio.stories.length) throw new GeminiError('제미나이의 답이 비어 있었어요.', 'empty');
       renderStories(); save();
       stMsg('storyMsg', '✓ 마음에 드는 예시를 누르면 아래 칸에 들어가요. 그대로 쓰거나 고쳐 써도 되고, 직접 써도 돼요.');
     } catch (e) { stMsg('storyMsg', '⚠️ ' + errText(e)); }
   });
 }
+/* 스토리에 넣을 요소: 기본 + 영상 분석에서 찾은 것 */
+const ELEM_BASE = ['유머', '귀여움', '댄스', '반전', '감동', '긴장감', '액션', '음악·노래', '일상 공감', '먹방·음식', '우정·가족', '교훈', '판타지·마법', '깜짝 놀람'];
+function elemFromVideo() {
+  const a = ytState && ytState.analysis || {}, pop = a.popularity || {};
+  const out = [];
+  (pop.factors || []).forEach(f => { if (f && f.name) out.push({ label: f.name, value: f.name + (f.why ? ` (${f.why})` : ''), tip: f.why || '' }); });
+  const add = (label, v) => { v = str(v); if (v && v !== '없음') out.push({ label, value: `${label}: ${v}`, tip: v }); };
+  add('🎣 초반 훅 따라하기', pop.hook);
+  add('✂️ 같은 편집 리듬', a.editing);
+  add('🎵 비슷한 소리·음악', a.sound);
+  add('🎨 같은 그림 스타일', a.style);
+  add('🌈 같은 색감·분위기', a.color);
+  return out;
+}
+function renderElemChips() {
+  const box = $('elemChips'); if (!box) return; box.innerHTML = '';
+  studio.elems = studio.elems || [];
+  const group = (title, items) => {
+    if (!items.length) return;
+    box.appendChild(el('div', 'group-label', title));
+    const row = el('div', 'chips');
+    items.forEach(it => {
+      const b = el('button', 'chip echip' + (studio.elems.includes(it.value) ? ' on' : ''), it.label);
+      if (it.tip) b.title = it.tip;
+      b.addEventListener('click', () => {
+        studio.elems = studio.elems.includes(it.value) ? studio.elems.filter(x => x !== it.value) : studio.elems.concat(it.value);
+        b.classList.toggle('on', studio.elems.includes(it.value)); save();
+      });
+      row.appendChild(b);
+    });
+    box.appendChild(row);
+  };
+  group('🔥 이 영상에서 찾은 요소', elemFromVideo());
+  group('기본 요소', ELEM_BASE.map(x => ({ label: x, value: x })));
+  $('elemText').value = studio.elemText || '';
+}
+function elemPromptText() {
+  const list = (studio.elems || []).concat(studio.elemText ? [studio.elemText] : []);
+  return list.length ? `\n꼭 넣을 요소 (사용자가 고름):\n${list.map(x => '- ' + x).join('\n')}\n[필수] 세 예시 모두 위 요소를 하나도 빠짐없이 반드시 이야기 안에 넣어 줘. 각 요소가 어느 장면에서 어떻게 나오는지 story 에 분명히 보이게 쓰고, 세 예시의 방향은 서로 다르게.` : '';
+}
 function renderStories() {
   const box = $('storyList'); box.innerHTML = '';
   studio.stories.forEach((s, i) => {
     const c = el('div', 'scard');
     c.append(el('b', null, `예시 ${i + 1}. ${s.title}`), el('div', 'cline', s.logline), el('div', 'cmeta', s.story));
+    if (s.uses) c.appendChild(el('div', 'cmeta', '🧩 넣은 요소: ' + s.uses));
     const b = el('button', 'small primary', '이 스토리로 하기');
     b.addEventListener('click', () => { $('storyText').value = `${s.title}\n${s.story}`; studio.story = $('storyText').value; autosize($('storyText')); save(); document.querySelectorAll('.scard').forEach(x => x.classList.remove('on')); c.classList.add('on'); });
     c.appendChild(b);
@@ -2032,11 +2079,11 @@ function initStudio() {
   $('charRegen').addEventListener('click', () => genChars(true));
   $('charNext').addEventListener('click', () => {
     if (!chosenChars().length) { stMsg('charMsg', '다음으로 가려면 마음에 드는 캐릭터를 하나 이상 체크해 주세요.'); return; }
-    showStep('stStory'); renderRefs();
+    showStep('stStory'); renderRefs(); renderElemChips();
     $('stStory').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    if (!studio.stories.length) genStories();
   });
-  $('storyGo').addEventListener('click', genStories);
+  $('storyGo').addEventListener('click', () => { studio.elemText = $('elemText').value.trim(); save(); genStories(); });
+  $('elemText').addEventListener('input', () => { studio.elemText = $('elemText').value.trim(); save(); });
   $('storyText').addEventListener('input', () => { studio.story = $('storyText').value; autosize($('storyText')); save(); });
   $('storyNext').addEventListener('click', () => {
     if (!$('storyText').value.trim()) { stMsg('storyMsg', '예시를 고르거나 스토리를 직접 적어 주세요.'); return; }
@@ -2080,7 +2127,8 @@ function restoreStudio() {
   if (studio.fieldsMode === true) { $('remakeCard').style.display = ''; $('askNo').classList.add('on'); }
   if (studio.fieldsMode === false || studio.chars.length) { $('wantBox').style.display = ''; $('askYes').classList.add('on'); }
   if (studio.chars.length) { showStep('stChars'); renderChars(); }
-  if (studio.stories.length || studio.story) { showStep('stStory'); renderStories(); }
+  if (studio.stories.length || studio.story || studio.chars.some(c => c.keep) && studio.elems) { showStep('stStory'); renderStories(); }
+  renderElemChips();
   $('storyText').value = studio.story || '';
   if (studio.story) showStep('stLen');
   $('lenScenes').value = String(studio.len.scenes); $('lenDur').value = studio.len.dur; if (!$('lenDur').value) $('lenDur').value = '1분';
