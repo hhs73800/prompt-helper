@@ -1155,6 +1155,7 @@ const errText = e => (e && e.message || String(e)) + ((e && (e.detail || e.raw))
 function netError(e) {
   const raw = `${e && e.name || 'Error'}: ${e && e.message || e}\n${envInfo()}`;
   if (navigator.onLine === false) return new GeminiError('인터넷이 끊겨 있어요. 와이파이를 확인해 주세요.', 'net', raw);
+  if (IS_IOS && !IN_PREVIEW) return new GeminiError('사파리가 구글과의 연결을 중간에 끊었어요. 아이패드 사파리는 답을 오래(약 1분 넘게) 기다리거나, 기다리는 동안 다른 앱으로 넘어가거나 화면이 꺼지면 연결을 끊어요. 화면을 켠 채로 이 창에 머물러 다시 눌러 주세요.', 'net', raw);
   if (IN_PREVIEW || IS_IOS) return new GeminiError('인터넷은 되는데 지금 이 화면에서 구글로 나가는 연결이 막혀 있어요. 아이패드의 파일 미리보기나 앱 안 미리보기 화면은 바깥 접속을 막는 경우가 많아요. 맨 위 "📱 아이패드에서 쓰는 법"을 봐 주세요.', 'blocked-env', raw);
   return new GeminiError('구글에 접속하지 못했어요. 인터넷 연결이나 회사·학교 보안 설정(방화벽)을 확인해 주세요.', 'net', raw);
 }
@@ -1176,7 +1177,8 @@ async function geminiFetchOnce(path, body, key, opts) {
     ctrl.signal.addEventListener('abort', onAbort, { once: true });
     pr.then(v => { ctrl.signal.removeEventListener('abort', onAbort); resolve(v); }, e => { ctrl.signal.removeEventListener('abort', onAbort); reject(e); });
   });
-  const init = { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': String(key) }, body: JSON.stringify(body) };
+  const init = opts.get ? { method: 'GET', headers: { 'x-goog-api-key': String(key) } }
+    : { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': String(key) }, body: JSON.stringify(body) };
   let res;
   try {
     try {
@@ -1285,9 +1287,43 @@ async function streamGenerate(parts, extraConfig, opts) {
   }
 }
 
+/* 아이패드 사파리는 답을 1분 넘게 기다리면 연결을 끊어요("Load failed").
+   그래서 '맡겨 두고 확인하기' 방식: 구글에 일을 맡기고(background) 몇 초마다 다 됐는지 짧게 물어봐요.
+   중간에 연결이 끊겨도 다시 물어보면 되니 안전해요. */
+const sleep2 = ms => new Promise(r => setTimeout(r, ms));
+async function backgroundInteraction(input, maxMs) {
+  const t0 = Date.now();
+  let data = await geminiFetch('interactions', { model: getModel(), input, background: true, response_format: { type: 'text' } }, { firstByteMs: 50000 });
+  const id = data && (data.id || data.name && String(data.name).split('/').pop());
+  let fails = 0, n = 0;
+  while (data && (data.status === 'in_progress' || data.status === 'queued' || data.status === 'pending' || !data.status && !textOfInteraction(data))) {
+    if (!id) throw new GeminiError('', 'other', '맡겨 두기 번호(id)를 받지 못함: ' + JSON.stringify(data).slice(0, 300));
+    if (Date.now() - t0 > (maxMs || 900000)) throw new GeminiError(`제미나이가 ${Math.round((maxMs || 900000) / 60000)}분 넘게 끝내지 못했어요. 더 짧은 영상으로 해 보세요.`, 'timeout', 'background poll timeout');
+    if (progressCb) progressCb(`구글이 처리하는 중 · ${++n}번째 확인`);
+    await sleep2(document.hidden ? 3000 : 5000);
+    if (document.hidden) { n--; continue; }           // 화면이 꺼져 있으면 돌아올 때까지 기다림
+    try { data = await geminiFetch('interactions/' + encodeURIComponent(id), null, { get: true, firstByteMs: 40000 }); fails = 0; }
+    catch (e) {
+      if ((e.kind === 'net' || e.kind === 'blocked-env' || e.kind === 'timeout') && ++fails <= 8) { if (progressCb) progressCb('연결이 잠깐 끊겨서 다시 확인'); await sleep2(3000); continue; }
+      throw e;
+    }
+  }
+  if (data.status === 'failed' || data.status === 'cancelled') throw new GeminiError('', 'other', `status: ${data.status} — ${JSON.stringify(data.error || data).slice(0, 400)}`);
+  const t = textOfInteraction(data);
+  if (!t) throw new GeminiError('', 'empty', '빈 답: ' + JSON.stringify(data).slice(0, 300));
+  return t;
+}
+
 async function callGemini(prompt) {
-  const r = await streamGenerate([{ text: prompt + TEXT_ONLY }], { temperature: 0.8 }, { firstByteMs: 120000, idleMs: 90000 });
-  return parseJsonText(r.text);
+  try {
+    const r = await streamGenerate([{ text: prompt + TEXT_ONLY }], { temperature: 0.8 }, { firstByteMs: 120000, idleMs: 90000 });
+    return parseJsonText(r.text);
+  } catch (e) {
+    if (!(IS_IOS && !IN_PREVIEW && e.kind === 'net')) throw e;
+    if (progressCb) progressCb('연결이 끊겨서 맡겨 두기 방식으로 다시');
+    try { return parseJsonText(await backgroundInteraction([{ type: 'text', text: prompt + TEXT_ONLY }], 600000)); }
+    catch (e2) { e2.detail = `[바로 받기] ${e.raw || e.message}\n[맡겨 두기] ${e2.raw || e2.message}`; throw e2; }
+  }
 }
 
 /* 유튜브 영상 분석: ① 예전 방식(generateContent, 조금씩 받기, 저화질로 빠르게) → ② 새 방식(interactions) */
@@ -1301,6 +1337,7 @@ const textOfInteraction = data => {
 async function callGeminiVideo(prompt, url) {
   const model = getModel();
   prompt += TEXT_ONLY;
+  const bg = ['맡겨 두기(background)', () => backgroundInteraction([{ type: 'video', uri: url }, { type: 'text', text: prompt }], 900000)];
   const attempts = [
     ['generateContent', async () => (await streamGenerate([{ fileData: { fileUri: url } }, { text: prompt }],
       { temperature: 0.4, mediaResolution: 'MEDIA_RESOLUTION_LOW' }, { firstByteMs: 360000, idleMs: 120000 })).text],
@@ -1312,17 +1349,21 @@ async function callGeminiVideo(prompt, url) {
       return t;
     }]
   ];
-  const log = [];
+  if (IS_IOS) attempts.unshift(bg); else attempts.push(bg);   // 아이패드는 오래 기다리면 연결이 끊기니 맡겨 두기 먼저
+  const log = []; let lastErr = null;
   for (const [name, run] of attempts) {
     try { return parseJsonText(await run()); }
     catch (e) {
+      lastErr = e;
       log.push(`[${name}] ${e.raw || e.message}`);
       // 키·사용량·인터넷·시간 초과는 다른 방식으로 해도 같으니 바로 알림
-      if (['nokey', 'key', 'quota', 'net', 'timeout', 'busy', 'env', 'blocked-env'].includes(e.kind)) { e.detail = log.join('\n'); throw e; }
+      const stop = IS_IOS && !IN_PREVIEW ? ['nokey', 'key', 'quota', 'busy'] : ['nokey', 'key', 'quota', 'net', 'timeout', 'busy', 'env', 'blocked-env'];
+      if (stop.includes(e.kind)) { e.detail = log.join('\n'); throw e; }
       if (progressCb) progressCb('다른 방식으로 다시 시도');
     }
   }
   const all = log.join('\n');
+  if (IS_IOS && !IN_PREVIEW && lastErr && ['net', 'timeout'].includes(lastErr.kind)) { lastErr.detail = all; throw lastErr; }
   let msg;
   if (/not supported|unsupported|does not support|is not available for/i.test(all)) msg = `지금 고른 모델(${model})로는 유튜브 영상 분석이 안 되는 것 같아요. "🔑 제미나이 연결"에서 다른 모델을 골라 다시 해 보세요.`;
   else if (/private|unlisted|not accessible|unavailable|permission|cannot be accessed|could not (?:be )?(?:fetch|access)/i.test(all)) msg = '구글이 이 영상을 열 수 없다고 했어요. 공개 영상인지, 나이·지역 제한이 없는지 확인해 주세요.';
