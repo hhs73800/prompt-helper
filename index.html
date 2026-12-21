@@ -458,6 +458,12 @@
             <span class="note">칸 비율</span>
             <select id="boardRatio"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option></select>
           </div>
+          <div class="ai-row" id="sheetRow" style="display:none">
+            <button class="small" id="sheetCopy">🖼️ 캐릭터 시트만 복사</button>
+            <button class="small" id="textCopy">📝 요청문(글)만 복사</button>
+            <button class="small" id="sheetShare">📤 제미나이로 보내기 (공유)</button>
+          </div>
+          <div class="info" id="copyMsg" style="display:none"></div>
         </div>
       </div>
 
@@ -1965,8 +1971,9 @@ function undoPlan() {
 /* ---------- 9. 스토리보드 이미지 ---------- */
 function renderRefs() {
   const box = $('refList'); if (!box) return; box.innerHTML = '';
+  if ($('sheetRow')) $('sheetRow').style.display = attachImgs().length ? '' : 'none';
   const n = chosenChars().filter(c => charImgs[c.id]).length + refImages.length;
-  if ($('refHint')) $('refHint').textContent = n ? `아래 캐릭터 이미지 ${n}장을 왼쪽부터 순서대로 먼저 첨부(+ 버튼)하고, 복사한 요청문을 붙여 넣어 보내요. (앱에 이미지가 없으면 💾 저장 후 첨부)` : '캐릭터 이미지가 없어도 괜찮아요. 요청문만 붙여 넣어 보내면 돼요. (캐릭터 이미지를 넣으면 더 똑같이 그려요)';
+  if ($('refHint')) $('refHint').textContent = n ? `1번 "요청문 복사"에 아래 캐릭터 ${n}명이 번호 붙은 한 장(캐릭터 시트)으로 같이 들어가요. 제미나이에 붙여 넣고 보내기만 하면 돼요. (그림이 안 들어가면 1번 아래 "캐릭터 시트만 복사"를 한 번 더 붙여 넣거나, 이미지를 왼쪽부터 순서대로 첨부)` : '캐릭터 이미지가 없어도 괜찮아요. 요청문만 붙여 넣어 보내면 돼요. (캐릭터 이미지를 넣으면 더 똑같이 그려요)';
   const cs = chosenChars(); cs.filter(c => charImgs[c.id]).concat(cs.filter(c => !charImgs[c.id])).forEach(c => {
     const d = el('div', 'ref');
     if (charImgs[c.id]) { const im = el('img'); im.src = charImgs[c.id]; d.appendChild(im); }
@@ -2160,7 +2167,7 @@ function initBoardPaste() {
 }
 function attachNote() {
   const withImg = chosenChars().filter(c => charImgs[c.id]).map(c => c.name).concat(refImages.map(r => r.name));
-  return withImg.length ? `\n첨부한 캐릭터 이미지 (첨부 순서대로): ${withImg.map((n, i) => `${i + 1}. ${n}`).join(', ')}. 이 이미지의 얼굴·색·옷을 그대로 유지해 줘.` : '';
+  return withImg.length ? `\n첨부한 캐릭터 이미지 (한 장의 캐릭터 시트라면 그림 아래 번호, 따로 첨부했다면 첨부 순서): ${withImg.map((n, i) => `${i + 1}. ${n}`).join(', ')}. 이 캐릭터들의 얼굴·색·옷을 그대로 유지해 줘. 캐릭터 시트 자체를 다시 그리지는 마.` : '';
 }
 function sceneAppPrompt(s) {
   const cs = chosenChars();
@@ -2199,6 +2206,72 @@ async function saveBoardSheet() {
   });
   await saveBlob(dataUrlToBlob(cv.toDataURL('image/png')), `스토리보드_${(p.title || '모음').replace(/[\\/:*?"<>|]/g, '')}.png`, true);
   stMsg('boardMsg', `✓ ${have.length}개 장면을 한 장으로 모아 저장했어요.`);
+}
+/* 첨부 순서대로의 캐릭터 이미지 목록 */
+function attachImgs() {
+  return chosenChars().filter(c => charImgs[c.id]).map(c => ({ name: c.name, src: charImgs[c.id] }))
+    .concat(refImages.map(r => ({ name: r.name, src: `data:${r.mime};base64,${r.data}` })));
+}
+/* 캐릭터 이미지를 번호·이름과 함께 한 장(캐릭터 시트)으로 합치기 → PNG Blob */
+async function charSheetBlob() {
+  const list = attachImgs(); if (!list.length) return null;
+  const load = src => new Promise(r => { const im = new Image(); im.onload = () => r(im); im.onerror = () => r(null); im.src = src; });
+  const imgs = await Promise.all(list.map(x => load(x.src)));
+  const cell = 512, cap = 64, pad = 16, cols = Math.min(list.length, 3), rows = Math.ceil(list.length / cols);
+  const cv = document.createElement('canvas');
+  cv.width = pad + cols * (cell + pad); cv.height = pad + rows * (cell + cap + pad);
+  const g = cv.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, cv.width, cv.height);
+  list.forEach((x, i) => {
+    const px = pad + (i % cols) * (cell + pad), py = pad + Math.floor(i / cols) * (cell + cap + pad);
+    const im = imgs[i];
+    if (im) { const k = Math.min(cell / im.width, cell / im.height), w = im.width * k, h = im.height * k; g.drawImage(im, px + (cell - w) / 2, py + (cell - h) / 2, w, h); }
+    g.fillStyle = '#1d2330'; g.font = 'bold 34px "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'; g.textAlign = 'center';
+    g.fillText(`${i + 1}. ${x.name}`, px + cell / 2, py + cell + 46);
+  });
+  return await new Promise(r => cv.toBlob(r, 'image/png'));
+}
+function copyMsg(t) { const m = $('copyMsg'); m.style.display = t ? '' : 'none'; m.textContent = t || ''; }
+function flash(btn) { const o = btn.dataset.label || (btn.dataset.label = btn.textContent); btn.textContent = '복사됨 ✓'; btn.classList.add('done'); setTimeout(() => { btn.textContent = o; btn.classList.remove('done'); }, 1500); }
+/* 요청문 + 캐릭터 시트를 한 번에 복사 (클립보드 한 칸에 글과 그림을 같이 넣음) */
+async function copyBoardRequest(btn) {
+  const text = appBoardPrompt();
+  const has = attachImgs().length > 0;
+  $('sheetRow').style.display = has ? '' : 'none';
+  if (!has) { copyText(text, btn); copyMsg(''); return; }
+  try {
+    if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) throw new Error('no ClipboardItem');
+    // 사파리는 누른 순간에 바로 write 를 불러야 해서, 그림은 Promise 로 넘김
+    await navigator.clipboard.write([new ClipboardItem({
+      'text/plain': new Blob([text], { type: 'text/plain' }),
+      'image/png': charSheetBlob()
+    })]);
+    flash(btn);
+    copyMsg(`✓ 요청문과 캐릭터 시트(${attachImgs().length}명, 번호 붙은 한 장)를 함께 복사했어요. 제미나이 입력칸에 붙여 넣으세요.\n붙여 넣었는데 글이나 그림 중 하나만 들어가면, 아래 "캐릭터 시트만 복사"와 "요청문(글)만 복사"를 하나씩 붙여 넣거나 "제미나이로 보내기"를 쓰세요.`);
+  } catch (e) {
+    copyText(text, btn);
+    copyMsg('이 브라우저는 글과 그림을 한 번에 복사하지 못해서 글만 복사했어요. 아래 "캐릭터 시트만 복사"로 그림을 한 번 더 붙여 넣거나 "제미나이로 보내기"를 쓰세요.');
+  }
+}
+async function copySheetOnly(btn) {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': charSheetBlob() })]);
+    flash(btn); copyMsg('✓ 캐릭터 시트 그림을 복사했어요. 제미나이 입력칸에 붙여 넣으세요.');
+  } catch (e) {
+    const b = await charSheetBlob(); if (b) await saveBlob(b, '캐릭터_시트.png', true);
+    copyMsg('그림 복사가 안 되는 브라우저라 캐릭터 시트를 저장하도록 했어요. 저장한 그림을 제미나이에서 + 버튼으로 첨부하세요.');
+  }
+}
+async function shareToGemini() {
+  const text = appBoardPrompt();
+  try {
+    const b = await charSheetBlob();
+    const file = b && new File([b], '캐릭터_시트.png', { type: 'image/png' });
+    try { await navigator.clipboard.writeText(text); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file], text })) { await navigator.share({ files: [file], text }); copyMsg('공유 화면에서 "Gemini"를 고르세요. 글이 같이 안 들어가면 요청문은 이미 복사돼 있으니 붙여 넣기만 하면 돼요.'); return; }
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); copyMsg('공유 화면에서 "Gemini"를 고르세요. 요청문은 복사돼 있으니 그림과 함께 붙여 넣으세요.'); return; }
+    copyMsg('이 브라우저는 공유 기능이 없어요. "요청문 복사"를 쓰세요.');
+  } catch (e) { if (!(e && e.name === 'AbortError')) copyMsg('공유하지 못했어요: ' + (e && e.message || e)); }
 }
 function appBoardPrompt() {
   const p = studio.plan, n = p.scenes.length, ratio = $('boardRatio').value;
@@ -2307,7 +2380,10 @@ function initStudio() {
   $('boardGo').addEventListener('click', () => makeBoards());
   $('boardModel').addEventListener('change', () => { studio.boardModel = $('boardModel').value; save(); });
   $('boardRatio').addEventListener('change', () => { studio.boardRatio = $('boardRatio').value; save(); });
-  $('boardAppCopy').addEventListener('click', () => copyText(appBoardPrompt(), $('boardAppCopy')));
+  $('boardAppCopy').addEventListener('click', () => copyBoardRequest($('boardAppCopy')));
+  $('sheetCopy').addEventListener('click', () => copySheetOnly($('sheetCopy')));
+  $('textCopy').addEventListener('click', () => copyText(appBoardPrompt(), $('textCopy')));
+  $('sheetShare').addEventListener('click', shareToGemini);
   $('reset').addEventListener('click', () => { studioReset(); });
   initBoardPaste();
   restoreStudio();
