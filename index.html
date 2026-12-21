@@ -131,7 +131,7 @@
   .pchg { margin-left: auto; color: #e65100; font-size: 14px; font-weight: 700; }
   .refs { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0; }
   .ref { width: 130px; font-size: 14px; }
-  .ref img { width: 130px; height: 130px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+  .ref img { width: 130px; height: 130px; object-fit: contain; background: #f7f8fa; border-radius: 8px; border: 1px solid var(--line); }
   .ref input { width: 100%; font-size: 14px; margin: 4px 0; padding: 4px; }
   .rname { font-weight: 700; text-align: center; }
   .noimg { width: 130px; height: 130px; border: 1px dashed var(--line); border-radius: 8px; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--sub); font-size: 13px; padding: 6px; }
@@ -344,6 +344,13 @@
     <div class="card" id="stChars" style="display:none">
       <h3 style="margin:0 0 6px">🧸 추천 캐릭터</h3>
       <p class="desc">마음에 드는 캐릭터를 체크하세요 (여러 개 가능). 체크 안 한 것만 다시 만들 수 있어요.</p>
+      <div class="ai-row">
+        <span class="note">캐릭터 이미지 모양</span>
+        <select id="charShot" class="bigsel">
+          <option value="sheet">5컷 턴어라운드 시트 (16:9 가로 · 추천)</option>
+          <option value="single">정면 한 컷 (1:1)</option>
+        </select>
+      </div>
       <div id="charList" class="cgrid"></div>
       <div class="ai-row">
         <button class="small" id="charRegen">🔄 체크 안 한 캐릭터 다시 만들기</button>
@@ -1699,7 +1706,7 @@ ${keep.length ? '이미 정해진 캐릭터 (겹치지 않게, 같은 세계관�
 ${avoid.length ? '이미 나왔던 이름 (다시 쓰지 말 것): ' + avoid.join(', ') : ''}
 
 인기 요인을 살린, 원본을 베끼지 않은 완전히 새로운 오리지널 캐릭터 ${need}개를 추천해 줘.
-JSON 으로만: {"chars": [{"name": "이름", "concept": "한 줄 콘셉트", "look": "외모 (색, 옷, 체형, 특징)", "personality": "성격과 말투", "why": "원본의 어떤 인기 요소를 살렸는지", "promptKo": "이 캐릭터 한 명의 이미지 생성 프롬프트 (한국어, 전신, 단순한 배경, 캐릭터 시트 느낌)", "promptEn": "같은 내용의 영어 프롬프트"}]}`;
+JSON 으로만: {"chars": [{"name": "이름", "concept": "한 줄 콘셉트", "look": "외모 (색, 옷, 체형, 특징)", "personality": "성격과 말투", "why": "원본의 어떤 인기 요소를 살렸는지", "promptKo": "이 캐릭터의 겉모습 묘사 프롬프트 (한국어. 체형·얼굴·색·질감·옷·소품·그림체만. 구도·각도·비율·배경·컷 수는 쓰지 말 것)", "promptEn": "같은 내용의 영어 프롬프트 (겉모습만)"}]}`;
   await busy($(onlyRest ? 'charRegen' : 'charGo'), '캐릭터를 만드는 중', async () => {
     try {
       const r = await callGemini(prompt);
@@ -1760,12 +1767,25 @@ function renderChars() {
     box.appendChild(card);
   });
 }
+/* 캐릭터 이미지 요청문. 기본은 16:9 가로 5컷 턴어라운드 시트, 선택하면 1:1 정면 한 컷 */
 function charAppPrompt(c) {
-  return `캐릭터 디자인 이미지 한 장만 만들어 줘 (비율 1:1). 캐릭터 한 명의 전신이 정면에서 잘 보이게, 단순한 밝은 배경으로. 글자·말풍선은 넣지 마. 동영상은 만들지 마.
+  const look = `캐릭터 이름: ${c.name}
+겉모습: ${c.promptKo || c.look}${studio.want ? `\n꼭 살릴 느낌: ${studio.want}` : ''}
+(위 설명 속 구도·각도·비율 표현은 무시하고, 겉모습·색·질감·옷만 참고해 줘.)`;
+  if (studio.charShot === 'single') {
+    return `캐릭터 디자인 이미지 한 장을 만들어 줘 (비율 1:1). 캐릭터의 전신이 정면에서 잘 보이게, 단순한 밝은 배경으로. 글자·말풍선은 넣지 마. 동영상은 만들지 마.
 
-캐릭터 이름: ${c.name}
-${c.promptKo || c.look}${studio.want ? `\n꼭 살릴 느낌: ${studio.want}` : ''}
+${look}
 ${c.promptEn ? '\n(English) ' + c.promptEn : ''}`;
+  }
+  return `캐릭터 턴어라운드 시트 이미지를 만들어 줘. 가로로 긴 16:9 화면 하나에 같은 캐릭터를 5컷으로 나란히, 왼쪽부터: ① 정면 ② 반측면(3/4) ③ 측면 ④ 후면 ⑤ 성격이 드러나는 대표 포즈(예: 행복하게 누운 포즈).
+- 5컷 모두 같은 크기·같은 비율·같은 간격, 몸 비율과 색·질감·옷이 똑같게
+- 단순한 밝은 단색 배경, 칸 테두리 없음, 글자·번호·말풍선 없음
+- 동영상은 만들지 마
+
+${look}
+
+(English) 5-panel horizontal character turnaround sheet on one wide 16:9 canvas, left to right: front view, 3/4 view, side profile, back view, signature pose. Character sheet, turnaround, multiple angles, consistent proportions, equal spacing, plain light background, no borders, no text.${c.promptEn ? ' Character: ' + c.promptEn : ''}`;
 }
 async function putCharFile(c, file) {
   try {
@@ -2351,6 +2371,8 @@ function initStudio() {
   $('askNo').addEventListener('click', () => { studio.fieldsMode = true; document.querySelector('.progress').style.display = ''; $('wantBox').style.display = 'none'; $('remakeCard').style.display = ''; $('askNo').classList.add('on'); $('askYes').classList.remove('on'); $('remakeCard').scrollIntoView({ behavior: 'smooth' }); save(); });
   $('charGo').addEventListener('click', () => { studio.want = $('wantText').value.trim(); genChars(false); });
   $('charRegen').addEventListener('click', () => genChars(true));
+  $('charShot').value = studio.charShot || 'sheet';
+  $('charShot').addEventListener('change', () => { studio.charShot = $('charShot').value; save(); });
   $('charNext').addEventListener('click', () => {
     if (!chosenChars().length) { stMsg('charMsg', '다음으로 가려면 마음에 드는 캐릭터를 하나 이상 체크해 주세요.'); return; }
     showStep('stStory'); renderRefs(); renderElemChips();
@@ -2397,6 +2419,7 @@ function studioReset() {
 }
 
 function restoreStudio() {
+  if ($('charShot')) $('charShot').value = studio.charShot || 'sheet';
   ['stChars', 'stStory', 'stLen', 'stPlan', 'stBoard', 'stWork'].forEach(id => $(id).style.display = 'none');
   $('wantBox').style.display = 'none'; $('remakeCard').style.display = 'none';
   $('askYes').classList.remove('on'); $('askNo').classList.remove('on');
