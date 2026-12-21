@@ -437,6 +437,16 @@
       <p class="note">플로우 한 클립은 약 8초예요. 1분이면 7~8장면 정도예요.</p>
       <button class="big start" id="planGo">🎬 장면별 기획 만들기</button>
       <div class="info" id="planMsg" style="display:none"></div>
+      <details class="ai" id="planAppBox" style="margin-top:12px">
+        <summary>📱 서버가 바쁘면: 내 제미나이 앱에서 직접 만들어 붙여 넣기</summary>
+        <ol class="note" style="font-size:16px;padding-left:22px">
+          <li><button class="small primary" id="planAppCopy">📋 장면 기획 요청문 복사</button> (정한 스토리·캐릭터·요소·분량이 다 들어가요)</li>
+          <li><a href="https://gemini.google.com/app" target="_blank" rel="noopener">제미나이 앱 열기</a> → 붙여 넣고 보내기</li>
+          <li>제미나이의 답을 <b>통째로</b> 복사해서 아래 칸에 붙여 넣기 (앞뒤 설명이 섞여 있어도 괜찮아요)</li>
+        </ol>
+        <textarea id="planPaste" rows="6" placeholder="제미나이가 준 장면별 기획을 여기에 붙여 넣으세요"></textarea>
+        <button class="big start" id="planPasteGo">✅ 이 기획으로 계속</button>
+      </details>
     </div>
 
     <div class="card" id="stPlan" style="display:none">
@@ -1904,31 +1914,117 @@ function lenText() {
 const PLAN_SHAPE = `{"title": "영상 제목", "logline": "한 줄 요약", "total": "전체 길이", "ratio": "16:9 또는 9:16",
  "scenes": [{"no": 1, "time": "0:00~0:08", "summary": "이 장면에서 일어나는 일", "characters": "등장 캐릭터", "place": "장소·시간", "action": "행동 (한 클립 한 동작)", "camera": "샷 거리·각도·카메라 움직임", "light": "조명·색감", "sound": "대사(따옴표)·효과음·음악", "imagePromptKo": "이 장면 한 컷을 그리기 위한 완성된 한국어 이미지 프롬프트. 이 문장만 복사해도 그릴 수 있게 [샷·각도]+[등장 캐릭터 외모를 매번 구체적으로]+[행동]+[장소·시간]+[그림 스타일]+[조명]+[색감]+[렌즈]+[화면 비율] 순서로 한 단락", "boardPrompt": "imagePromptKo 와 같은 내용의 완성된 영어 이미지 프롬프트", "videoPrompt": "이 장면을 Flow/Veo 영상으로 만들 때 쓸 영어 프롬프트 (이미지 프롬프트 내용 + 카메라 움직임 + 소리)"}]}`;
 
-async function genPlan() {
-  if (needKey('planMsg')) return;
-  studio.story = $('storyText').value.trim();
-  if (!studio.story) { stMsg('planMsg', '먼저 위에서 스토리를 고르거나 적어 주세요.'); return; }
+function planPrompt(forApp) {
   const cs = chosenChars();
-  const prompt = `너는 유튜브 영상 연출가야. AI 영상 도구(Google Flow / Veo)로 만들 영상을 장면별로 기획해 줘.
+  return `너는 유튜브 영상 연출가야. AI 영상 도구(Google Flow / Veo)로 만들 영상을 장면별로 기획해 줘.
 참고 영상 분석: ${analysisBrief()}
 등장 캐릭터: ${JSON.stringify(cs.map(c => ({ name: c.name, look: c.look, personality: c.personality, promptEn: c.promptEn })))}
 스토리: ${studio.story}
 ${elemList().length ? `꼭 넣을 요소 (사용자가 고름): ${elemList().join(' / ')}\n[필수] 위 요소가 하나도 빠짐없이 최소 한 장면에 분명히 나오게 하고, 그 장면의 summary·action·imagePromptKo·boardPrompt·videoPrompt 에 구체적으로 드러나게 써 줘.\n` : ''}분량: ${lenText()}
 규칙: 한 장면 = 약 8초 한 클립, 한 장면에 한 동작. 막연한 칭찬 단어 금지. 첫 장면은 시선을 끄는 훅으로.
 가장 중요: 각 장면의 imagePromptKo / boardPrompt 는 그 장면의 이미지를 바로 만들 수 있는 완성된 프롬프트여야 해. 캐릭터 외모·그림 스타일을 장면마다 똑같은 말로 반복해 적어서 모든 장면이 같은 캐릭터·같은 스타일로 그려지게 해.
-JSON 으로만: ${PLAN_SHAPE}`;
+${forApp
+  ? `답은 설명 없이 아래 모양의 JSON 하나만, 코드 블록(\`\`\`json … \`\`\`)에 넣어 줘. 키 이름은 영어 그대로 두고 값은 한국어(boardPrompt·videoPrompt 만 영어)로. 이미지나 동영상은 만들지 말고 글로만 답해.
+${PLAN_SHAPE}`
+  : `JSON 으로만: ${PLAN_SHAPE}`}`;
+}
+/* 기획 결과(서버든 붙여넣기든)를 같은 화면으로 */
+function applyPlan(r, note) {
+  studio.history = []; studio.plan = cleanPlan(r); studio.changed = []; studio.done = {}; Object.keys(boardImgs).forEach(k => delete boardImgs[k]); saveImgs();
+  if (/9:16/.test(studio.plan.ratio)) studio.boardRatio = '9:16';
+  renderPlan(); save();
+  showStep('stPlan'); showStep('stBoard'); showStep('stWork'); renderRefs(); renderBoards();
+  stMsg('planMsg', `✓ ${studio.plan.scenes.length}개 장면으로 기획했어요.${note || ''}`);
+  $('stPlan').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function genPlan() {
+  if (needKey('planMsg')) return;
+  studio.story = $('storyText').value.trim();
+  if (!studio.story) { stMsg('planMsg', '먼저 위에서 스토리를 고르거나 적어 주세요.'); return; }
+  const prompt = planPrompt(false);
   await busy($('planGo'), '장면별 기획을 만드는 중', async () => {
     try {
       const r = await callGemini(prompt);
       if (!r || !Array.isArray(r.scenes) || !r.scenes.length) throw new GeminiError('제미나이의 답에 장면이 없었어요. 다시 한 번 눌러 보세요.', 'empty');
-      studio.history = []; studio.plan = cleanPlan(r); studio.changed = []; studio.done = {}; Object.keys(boardImgs).forEach(k => delete boardImgs[k]); saveImgs();
-      if (/9:16/.test(studio.plan.ratio)) studio.boardRatio = '9:16';
-      renderPlan(); save();
-      showStep('stPlan'); showStep('stBoard'); showStep('stWork'); renderRefs(); renderBoards();
-      stMsg('planMsg', `✓ ${studio.plan.scenes.length}개 장면으로 기획했어요.${fallbackNote()}`);
-      $('stPlan').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } catch (e) { stMsg('planMsg', '⚠️ ' + errText(e)); }
+      applyPlan(r, fallbackNote());
+    } catch (e) {
+      stMsg('planMsg', '⚠️ ' + errText(e) + (e.kind === 'busy' || e.kind === 'timeout' || e.kind === 'net' ? '\n\n👉 아래 "📱 서버가 바쁘면: 내 제미나이 앱에서 직접 만들어 붙여 넣기"로 바로 이어서 할 수 있어요.' : ''));
+      if (e.kind === 'busy' || e.kind === 'timeout' || e.kind === 'net') $('planAppBox').open = true;
+    }
   });
+}
+
+/* ---------- 붙여 넣은 장면 기획 읽기 (JSON 이 아니어도 너그럽게) ---------- */
+const PLAN_KEYS = [
+  ['no', /^(?:no|번호|장면 ?번호|scene ?no)$/i], ['time', /^(?:time|시간|구간|타임)/i],
+  ['videoPrompt', /(?:video ?prompt|영상 ?프롬프트|flow|veo|동영상 ?프롬프트)/i],
+  ['boardPrompt', /(?:board ?prompt|영어 ?(?:이미지 ?)?프롬프트|english|image ?prompt ?\(?en)/i],
+  ['imagePromptKo', /(?:imagepromptko|이미지 ?프롬프트|그림 ?프롬프트|한국어 ?프롬프트|image ?prompt)/i],
+  ['summary', /^(?:summary|요약|내용|장면 ?설명|줄거리|설명)/i], ['characters', /^(?:characters?|등장|캐릭터|인물)/i],
+  ['place', /^(?:place|장소|배경)/i], ['action', /^(?:action|행동|동작|액션)/i], ['camera', /^(?:camera|카메라|샷|구도)/i],
+  ['light', /^(?:light|조명|색감|조명·색감)/i], ['sound', /^(?:sound|소리|사운드|대사|음악|효과음)/i]
+];
+const keyOf = k => { k = String(k).replace(/[*_`#]/g, '').trim(); const f = PLAN_KEYS.find(([, re]) => re.test(k)); return f ? f[0] : null; };
+function normScene(o, i) {
+  const out = {};
+  Object.keys(o || {}).forEach(k => { const nk = keyOf(k) || k; if (out[nk] == null || out[nk] === '') out[nk] = o[k]; });
+  out.no = Number(String(out.no || '').replace(/\D/g, '')) || i + 1;
+  return out;
+}
+function looseJson(t) {
+  t = String(t).replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+  const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i); if (fence) t = fence[1];
+  const a = Math.min(...['{', '['].map(c => t.indexOf(c)).filter(x => x >= 0));
+  const b = Math.max(t.lastIndexOf('}'), t.lastIndexOf(']'));
+  if (!isFinite(a) || b <= a) return null;
+  let j = t.slice(a, b + 1).replace(/,\s*([}\]])/g, '$1');
+  try { return JSON.parse(j); } catch (e) { return null; }
+}
+function parsePastedPlan(text) {
+  let d = looseJson(text);
+  if (d) {
+    if (Array.isArray(d)) d = { scenes: d };
+    if (!Array.isArray(d.scenes)) { const k = Object.keys(d).find(k => Array.isArray(d[k])); if (k) d.scenes = d[k]; }
+    if (Array.isArray(d.scenes) && d.scenes.length) {
+      const top = {}; Object.keys(d).forEach(k => { if (k !== 'scenes') top[/제목|title/i.test(k) ? 'title' : /한 ?줄|logline/i.test(k) ? 'logline' : /전체|total|길이/i.test(k) ? 'total' : /비율|ratio/i.test(k) ? 'ratio' : k] = d[k]; });
+      return Object.assign(top, { scenes: d.scenes.map(normScene) });
+    }
+  }
+  // 글(표·목록) 형식: "장면 1" / "Scene 1" / "1." 로 나눔
+  const clean = String(text).replace(/\r/g, '');
+  const parts = clean.split(/\n(?=\s*(?:#{1,4}\s*)?(?:\*\*)?\s*(?:\[?\s*(?:장면|씬|scene|컷)\s*#?\s*\d+|\d+\s*(?:번 ?장면|\.|\))\s))/i);
+  const scenes = [];
+  let title = '';
+  parts.forEach(block => {
+    const m = block.match(/^\s*(?:#{1,4}\s*)?(?:\*\*)?\s*\[?\s*(?:(?:장면|씬|scene|컷)\s*#?\s*(\d+)|(\d+)\s*(?:번 ?장면|\.|\)))/i);
+    if (!m) { const tm = block.match(/(?:제목|title)\s*[:：]\s*(.+)/i); if (tm) title = tm[1].replace(/[*#]/g, '').trim(); return; }
+    const sc = { no: Number(m[1] || m[2]) };
+    const lines = block.split('\n');
+    const head = lines[0].replace(m[0], '').replace(/[*#\]]/g, '').replace(/^[\s:：\-–—]+/, '').trim();
+    let last = null;
+    lines.slice(1).forEach(line => {
+      const l = line.replace(/^\s*[-*•·>|]+\s*/, '').trim(); if (!l) return;
+      const kv = l.match(/^([^:：|]{1,24}?)\s*[:：|]\s*(.*)$/);
+      const k = kv && keyOf(kv[1]);
+      if (k) { sc[k] = kv[2].replace(/\*\*/g, '').replace(/\|\s*$/, '').trim(); last = k; }
+      else if (last) sc[last] += ' ' + l.replace(/\*\*/g, '');
+      else sc.summary = (sc.summary ? sc.summary + ' ' : '') + l.replace(/\*\*/g, '');
+    });
+    const tm = head.match(/\(?\s*(\d+:\d+\s*[~\-–]\s*\d+:\d+)\s*\)?/); if (tm && !sc.time) sc.time = tm[1];
+    if (!sc.summary && head) sc.summary = head.replace(/\(?\s*\d+:\d+\s*[~\-–]\s*\d+:\d+\s*\)?/, '').trim();
+    if (!sc.imagePromptKo) sc.imagePromptKo = [sc.summary, sc.characters, sc.action, sc.place, sc.camera, sc.light].filter(Boolean).join(', ');
+    scenes.push(sc);
+  });
+  return scenes.length ? { title, scenes } : null;
+}
+function usePastedPlan() {
+  const t = $('planPaste').value.trim();
+  if (!t) { stMsg('planMsg', '제미나이의 답을 위 칸에 붙여 넣어 주세요.'); return; }
+  studio.story = $('storyText').value.trim() || studio.story;
+  const r = parsePastedPlan(t);
+  if (!r || !r.scenes.length) { stMsg('planMsg', '⚠️ 붙여 넣은 글에서 장면을 찾지 못했어요. 제미나이 답 전체(특히 { 로 시작하는 부분)를 그대로 붙여 넣었는지 확인해 주세요.'); return; }
+  applyPlan(r, ' (제미나이 앱에서 가져왔어요)');
+  $('planAppBox').open = false;
 }
 function cleanPlan(r) {
   return { title: str(r.title), logline: str(r.logline), total: str(r.total), ratio: str(r.ratio),
@@ -2416,6 +2512,12 @@ function initStudio() {
   $('lenUp').addEventListener('click', () => setScenes(Number($('lenScenes').value) + 1));
   $('lenDown').addEventListener('click', () => setScenes(Number($('lenScenes').value) - 1));
   $('lenDur').addEventListener('change', () => { studio.len.dur = $('lenDur').value; studio.len.by = 'dur'; $('lenByDur').checked = true; save(); });
+  $('planAppCopy').addEventListener('click', () => {
+    studio.story = $('storyText').value.trim() || studio.story;
+    if (!studio.story) { stMsg('planMsg', '먼저 위에서 스토리를 고르거나 적어 주세요.'); return; }
+    copyText(planPrompt(true), $('planAppCopy'));
+  });
+  $('planPasteGo').addEventListener('click', usePastedPlan);
   $('planGo').addEventListener('click', genPlan);
   $('reviseGo').addEventListener('click', revisePlan);
   $('planUndo').addEventListener('click', undoPlan);
