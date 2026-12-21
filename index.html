@@ -1173,7 +1173,9 @@ const getKey = () => {
   try { k = localStorage.getItem(AI_KEY) || ''; ign = localStorage.getItem(AI_IGNORE_EMBED) === '1'; } catch (e) {}
   return k || (ign ? '' : window.EMBED_KEY || '');
 };
-const getModel = () => { let m = ''; try { m = localStorage.getItem(AI_MODEL) || ''; } catch (e) {} return m || window.EMBED_MODEL || DEFAULT_MODEL; };
+let modelOverride = null;     // 서버가 바쁠 때 잠깐 다른 모델로 바꿔 부를 때 씀
+let lastFallbackModel = null;
+const getModel = () => { if (modelOverride) return modelOverride; let m = ''; try { m = localStorage.getItem(AI_MODEL) || ''; } catch (e) {} return m || window.EMBED_MODEL || DEFAULT_MODEL; };
 
 function aiStatus(msg, cls) { const el = $('aiStatus'); el.textContent = msg; el.className = 'status ' + (cls || ''); }
 function updateBadge() {
@@ -1271,12 +1273,12 @@ async function geminiFetch(path, body, opts) {
   opts = opts || {};
   const key = getKey();
   if (!key) throw new GeminiError('제미나이 키가 없어요. 맨 위 "제미나이 연결"에서 키를 넣어 주세요.', 'nokey');
-  const waits = [4000, 10000];
+  const waits = [5000, 12000, 25000];
   for (let attempt = 0; ; attempt++) {
     try { return await geminiFetchOnce(path, body, key, opts); }
     catch (e) {
       if (e.kind === 'busy' && attempt < waits.length) {
-        if (progressCb) progressCb(`서버가 바빠서 다시 시도 ${attempt + 1}/2`);
+        if (progressCb) progressCb(`서버가 바빠서 ${Math.round(waits[attempt] / 1000)}초 뒤 다시 시도 ${attempt + 1}/${waits.length}`);
         await sleep(waits[attempt]); continue;
       }
       throw e;
@@ -1452,7 +1454,30 @@ async function backgroundInteraction(input, maxMs) {
   return t;
 }
 
+/* 고른 모델이 계속 바쁘면(500/503/504) 다른 모델로 자동으로 바꿔서 한 번 더 */
+const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 async function callGemini(prompt) {
+  lastFallbackModel = null;
+  try { return await callGeminiOnce(prompt); }
+  catch (e) {
+    if (e.kind !== 'busy' || modelOverride) throw e;
+    const tried = [getModel()], log = [`[${getModel()}] ${e.raw || e.message}`];
+    for (const m of FALLBACK_MODELS.filter(x => !tried.includes(x))) {
+      modelOverride = m;
+      if (progressCb) progressCb(`${tried[0]} 이(가) 바빠서 ${m} 로 바꿔 시도`);
+      try { const r = await callGeminiOnce(prompt); lastFallbackModel = m; return r; }
+      catch (e2) {
+        log.push(`[${m}] ${e2.raw || e2.message}`);
+        if (e2.kind !== 'busy') { e2.detail = log.join('\n'); throw e2; }
+      }
+      finally { modelOverride = null; }
+    }
+    const er = new GeminiError('구글 제미나이 서버가 지금 많이 바빠서, 여러 모델로 몇 번씩 다시 해 봤지만 실패했어요. 구글 쪽 일시적인 과부하예요. 몇 분 뒤 다시 눌러 주세요.', 'busy', log.join('\n'));
+    er.detail = log.join('\n'); throw er;
+  }
+}
+const fallbackNote = () => lastFallbackModel ? ` (고른 모델이 바빠서 ${lastFallbackModel} 로 만들었어요)` : '';
+async function callGeminiOnce(prompt) {
   try {
     const r = await streamGenerate([{ text: prompt + TEXT_ONLY }], { temperature: 0.8 }, { firstByteMs: 120000, idleMs: 90000 });
     return parseJsonText(r.text);
@@ -1593,6 +1618,8 @@ function needKey(msgId) {
   return true;
 }
 const analysisText = () => JSON.stringify(ytState && ytState.analysis || {});
+/* 장면 기획용: 원본 장면 목록·긴 원문은 빼고 핵심만 (요청을 가볍게) */
+const analysisBrief = () => { const a = Object.assign({}, ytState && ytState.analysis || {}); delete a.scenes; delete a.clips; if (a.raw && Object.keys(a).length > 1) delete a.raw; return JSON.stringify(a); };
 
 /* ---------- 시작 방법 고르기 ---------- */
 function setPath(p) {
@@ -1814,7 +1841,7 @@ JSON 으로만: {"stories": [{"title": "제목", "logline": "한 줄 요약", "s
       studio.stories = (r.stories || []).slice(0, 3).map(s => ({ title: str(s.title), logline: str(s.logline), story: str(s.story), uses: str(s.uses) }));
       if (!studio.stories.length) throw new GeminiError('제미나이의 답이 비어 있었어요.', 'empty');
       renderStories(); save();
-      stMsg('storyMsg', '✓ 마음에 드는 예시를 누르면 아래 칸에 들어가요. 그대로 쓰거나 고쳐 써도 되고, 직접 써도 돼요.');
+      stMsg('storyMsg', '✓ 마음에 드는 예시를 누르면 아래 칸에 들어가요. 그대로 쓰거나 고쳐 써도 되고, 직접 써도 돼요.' + fallbackNote());
     } catch (e) { stMsg('storyMsg', '⚠️ ' + errText(e)); }
   });
 }
@@ -1883,7 +1910,7 @@ async function genPlan() {
   if (!studio.story) { stMsg('planMsg', '먼저 위에서 스토리를 고르거나 적어 주세요.'); return; }
   const cs = chosenChars();
   const prompt = `너는 유튜브 영상 연출가야. AI 영상 도구(Google Flow / Veo)로 만들 영상을 장면별로 기획해 줘.
-참고 영상 분석: ${analysisText()}
+참고 영상 분석: ${analysisBrief()}
 등장 캐릭터: ${JSON.stringify(cs.map(c => ({ name: c.name, look: c.look, personality: c.personality, promptEn: c.promptEn })))}
 스토리: ${studio.story}
 ${elemList().length ? `꼭 넣을 요소 (사용자가 고름): ${elemList().join(' / ')}\n[필수] 위 요소가 하나도 빠짐없이 최소 한 장면에 분명히 나오게 하고, 그 장면의 summary·action·imagePromptKo·boardPrompt·videoPrompt 에 구체적으로 드러나게 써 줘.\n` : ''}분량: ${lenText()}
@@ -1898,7 +1925,7 @@ JSON 으로만: ${PLAN_SHAPE}`;
       if (/9:16/.test(studio.plan.ratio)) studio.boardRatio = '9:16';
       renderPlan(); save();
       showStep('stPlan'); showStep('stBoard'); showStep('stWork'); renderRefs(); renderBoards();
-      stMsg('planMsg', `✓ ${studio.plan.scenes.length}개 장면으로 기획했어요.`);
+      stMsg('planMsg', `✓ ${studio.plan.scenes.length}개 장면으로 기획했어요.${fallbackNote()}`);
       $('stPlan').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) { stMsg('planMsg', '⚠️ ' + errText(e)); }
   });
