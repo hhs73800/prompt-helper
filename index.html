@@ -56,6 +56,8 @@
   }
   .chip small { color: var(--sub); font-size: 13px; margin-left: 4px; }
   .chip:hover { border-color: var(--accent); }
+  .pulse { animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(61,90,254,.5); } 50% { box-shadow: 0 0 0 8px rgba(61,90,254,0); } }
   .chip .recmark { display: inline-block; margin-left: 6px; font-size: 12px; font-weight: bold; color: #b7791f; background: #fff6dd; border-radius: 6px; padding: 1px 6px; }
   .chip.on .recmark { color: #8a5a00; background: #ffe9a8; }
   .chip.rec { border-color: #f0c35a; }
@@ -468,7 +470,7 @@
           <div class="ai-row" id="sheetRow" style="display:none">
             <button class="small" id="sheetCopy">🖼️ 캐릭터 시트만 복사</button>
             <button class="small" id="textCopy">📝 요청문(글)만 복사</button>
-            <button class="small" id="sheetShare">📤 제미나이로 보내기 (공유)</button>
+            <button class="small" id="sheetShare">📤 제미나이로 보내기 (사진+글 한 번에 · 공유)</button>
           </div>
           <div class="info" id="copyMsg" style="display:none"></div>
         </div>
@@ -1989,7 +1991,7 @@ function renderRefs() {
   const box = $('refList'); if (!box) return; box.innerHTML = '';
   if ($('sheetRow')) $('sheetRow').style.display = attachImgs().length ? '' : 'none';
   const n = chosenChars().filter(c => charImgs[c.id]).length + refImages.length;
-  if ($('refHint')) $('refHint').textContent = n ? `1번 "요청문 복사"에 아래 캐릭터 ${n}명이 번호 붙은 한 장(캐릭터 시트)으로 같이 들어가요. 제미나이에 붙여 넣고 보내기만 하면 돼요. (그림이 안 들어가면 1번 아래 "캐릭터 시트만 복사"를 한 번 더 붙여 넣거나, 이미지를 왼쪽부터 순서대로 첨부)` : '캐릭터 이미지가 없어도 괜찮아요. 요청문만 붙여 넣어 보내면 돼요. (캐릭터 이미지를 넣으면 더 똑같이 그려요)';
+  if ($('refHint')) $('refHint').textContent = n ? `1번 "요청문 복사"를 누르면 먼저 아래 캐릭터 ${n}명 사진(번호 붙은 한 장)이 복사돼요 → 제미나이에 붙여 넣기 → 같은 버튼(② 글 복사)을 다시 눌러 글 붙여 넣기 → 보내기. 한 번에 하려면 "📤 제미나이로 보내기"를 쓰세요.` : '캐릭터 이미지가 없어도 괜찮아요. 요청문만 붙여 넣어 보내면 돼요. (캐릭터 이미지를 넣으면 더 똑같이 그려요)';
   const cs = chosenChars(); cs.filter(c => charImgs[c.id]).concat(cs.filter(c => !charImgs[c.id])).forEach(c => {
     const d = el('div', 'ref');
     if (charImgs[c.id]) { const im = el('img'); im.src = charImgs[c.id]; d.appendChild(im); }
@@ -2249,24 +2251,29 @@ async function charSheetBlob() {
 }
 function copyMsg(t) { const m = $('copyMsg'); m.style.display = t ? '' : 'none'; m.textContent = t || ''; }
 function flash(btn) { const o = btn.dataset.label || (btn.dataset.label = btn.textContent); btn.textContent = '복사됨 ✓'; btn.classList.add('done'); setTimeout(() => { btn.textContent = o; btn.classList.remove('done'); }, 1500); }
-/* 요청문 + 캐릭터 시트를 한 번에 복사 (클립보드 한 칸에 글과 그림을 같이 넣음) */
+/* 요청문 복사: 사진이 있으면 2단계 (① 사진 복사 → 붙여넣기 → ② 글 복사)
+   글과 사진을 한 번에 넣으면 아이패드 제미나이는 글만 붙여 넣어서, 차례로 나눔 */
+const BOARD_COPY_LABEL = '📋 요청문 복사';
 async function copyBoardRequest(btn) {
   const has = attachImgs().length > 0;
-  const text = appBoardPrompt(has);
   $('sheetRow').style.display = has ? '' : 'none';
-  if (!has) { copyText(text, btn); copyMsg(''); return; }
+  if (!has) { copyText(appBoardPrompt(false), btn); copyMsg(''); return; }
+  if (btn.dataset.step === '2') {
+    await copyText(appBoardPrompt(true), btn);
+    btn.dataset.step = '';
+    setTimeout(() => { btn.textContent = BOARD_COPY_LABEL; btn.dataset.label = BOARD_COPY_LABEL; btn.classList.remove('pulse'); }, 1600);
+    copyMsg('✓ 2단계: 요청문(글)을 복사했어요. 제미나이 입력칸의 사진 옆에 붙여 넣고 보내세요.');
+    return;
+  }
   try {
     if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) throw new Error('no ClipboardItem');
-    // 사파리는 누른 순간에 바로 write 를 불러야 해서, 그림은 Promise 로 넘김
-    await navigator.clipboard.write([new ClipboardItem({
-      'text/plain': new Blob([text], { type: 'text/plain' }),
-      'image/png': charSheetBlob()
-    })]);
-    flash(btn);
-    copyMsg(`✓ 요청문과 캐릭터 시트(${attachImgs().length}명, 번호 붙은 한 장)를 함께 복사했어요. 제미나이 입력칸에 붙여 넣으세요.\n붙여 넣었는데 글이나 그림 중 하나만 들어가면, 아래 "캐릭터 시트만 복사"와 "요청문(글)만 복사"를 하나씩 붙여 넣거나 "제미나이로 보내기"를 쓰세요.`);
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': charSheetBlob() })]);
+    btn.dataset.step = '2';
+    btn.textContent = '② 이제 요청문(글) 복사'; btn.dataset.label = btn.textContent; btn.classList.add('pulse');
+    copyMsg(`✓ 1단계: 캐릭터 사진(${attachImgs().length}명, 번호 붙은 한 장)을 복사했어요.\n제미나이 입력칸에 먼저 붙여 넣어 사진이 들어갔는지 확인한 뒤, 위의 "② 이제 요청문(글) 복사"를 눌러 글도 붙여 넣으세요.`);
   } catch (e) {
-    copyText(appBoardPrompt(false), btn);
-    copyMsg('이 브라우저는 글과 그림을 한 번에 복사하지 못해서, 캐릭터 설명까지 넣은 글만 복사했어요. 아래 "캐릭터 시트만 복사"로 그림을 한 번 더 붙여 넣거나 "제미나이로 보내기"를 쓰세요.');
+    await copyText(appBoardPrompt(false), btn);
+    copyMsg('⚠️ 이 브라우저에서는 사진이 복사되지 않았어요. 글(캐릭터 설명 포함)만 복사했어요.\n사진도 넣으려면 아래 "📤 제미나이로 보내기"를 쓰거나, 캐릭터 사진을 저장해 제미나이에서 + 버튼으로 첨부하세요.');
   }
 }
 async function copySheetOnly(btn) {
