@@ -1745,7 +1745,7 @@ ${keep.length ? '이미 정해진 캐릭터 (겹치지 않게, 같은 세계관�
 ${avoid.length ? '이미 나왔던 이름 (다시 쓰지 말 것): ' + avoid.join(', ') : ''}
 
 인기 요인을 살린, 원본을 베끼지 않은 완전히 새로운 오리지널 캐릭터 ${need}개를 추천해 줘.
-JSON 으로만: {"chars": [{"name": "이름", "concept": "한 줄 콘셉트", "look": "외모 (색, 옷, 체형, 특징)", "personality": "성격과 말투", "why": "원본의 어떤 인기 요소를 살렸는지", "promptKo": "이 캐릭터의 캐릭터 디자인 시트(여러 각도 턴어라운드)를 만들기 위한 한국어 이미지 프롬프트. 체형·얼굴·색·질감·옷·소품·그림체를 구체적으로", "promptEn": "같은 내용의 영어 프롬프트"}]}`;
+JSON 으로만: {"chars": [{"name": "이름", "concept": "한 줄 콘셉트", "look": "외모 (색, 옷, 체형, 특징)", "personality": "성격과 말투", "why": "원본의 어떤 인기 요소를 살렸는지", "promptKo": "이 캐릭터의 캐릭터 디자인 시트(여러 각도 턴어라운드)를 만들기 위한 한국어 이미지 프롬프트. 체형·얼굴·색·질감·옷·소품·그림체를 구체적으로", "promptEn": "같은 내용의 완성된 영어 프롬프트 (사용자 조건도 영어로 옮겨 반영, 이름은 그대로)"}]}`;
   await busy($(onlyRest ? 'charRegen' : 'charGo'), '캐릭터를 만드는 중', async () => {
     try {
       const r = await callGemini(prompt);
@@ -1774,7 +1774,7 @@ function renderChars() {
     [['외모', c.look], ['성격', c.personality], ['살린 인기 요소', c.why]].forEach(([k, v]) => { if (v) { const d = el('div', 'cmeta'); d.append(el('b', null, k + ': '), document.createTextNode(v)); card.appendChild(d); } });
     const det = el('details', 'cprompt');
     det.appendChild(el('summary', null, '🖼️ 이미지 프롬프트 보기 · 복사'));
-    det.appendChild(el('div', 'outbox small-out', c.promptKo)); det.appendChild(copyBtn(() => c.promptKo, '한국어 복사'));
+    det.appendChild(el('div', 'outbox small-out', '(한국어 · 이해용) ' + c.promptKo));
     det.appendChild(el('div', 'outbox small-out', c.promptEn)); det.appendChild(copyBtn(() => c.promptEn, '영어 복사'));
     card.appendChild(det);
     // 캐릭터 이미지는 내 제미나이 앱에서 만들어 여기 넣기
@@ -1808,19 +1808,17 @@ function renderChars() {
 }
 /* 캐릭터 이미지 요청문. 캐릭터 설명(프롬프트)이 주인공이고, 구도·컷 수는 '권장' 정도로만 가볍게 */
 function charAppPrompt(c) {
-  const desc = `[${c.name}]
-${c.promptKo || c.look}${studio.want ? `\n살리고 싶은 느낌: ${studio.want}` : ''}${c.promptEn ? `\n\n(English) ${c.promptEn}` : ''}`;
+  const desc = `${c.name}: ${c.promptEn || c.promptKo || c.look}`;
   if (studio.charShot === 'single') {
-    return `아래 캐릭터의 대표 이미지를 만들어 줘. 전신이 잘 보이면 좋고, 정사각형 화면을 추천해. 글자는 넣지 말고, 동영상은 만들지 마.
-
-${desc}`;
-  }
-  return `아래 캐릭터의 캐릭터 디자인 시트를 만들어 줘.
+    return `아래 영어 프롬프트로 캐릭터 대표 이미지 한 장을 만들어 줘. 동영상은 만들지 마.
 
 ${desc}
+Full body clearly visible, square frame recommended, plain light background, no text.`;
+  }
+  return `아래 영어 프롬프트로 캐릭터 디자인 시트 이미지를 만들어 줘. 동영상은 만들지 마.
 
-참고: 정면·옆·뒤 같은 여러 각도와 성격이 드러나는 포즈가 한 화면에 보이는 턴어라운드 시트면 좋아 (가로로 넓은 화면 추천). 모든 모습에서 몸 비율과 색·질감·옷이 같게. 글자는 넣지 말고, 동영상은 만들지 마.
-(character design sheet, turnaround, multiple angles, consistent proportions, no text)`;
+${desc}
+Character design sheet / turnaround: several angles (front, side, back) and a signature pose that shows the personality, on one wide canvas. Consistent proportions, colors, texture and outfit in every view. No text.`;
 }
 async function putCharFile(c, file) {
   try {
@@ -1922,7 +1920,7 @@ function planPrompt(forApp) {
   const withImg = cs.filter(hasCharImg), noImg = cs.filter(c => !hasCharImg(c));
   const shape = withImg.length ? PLAN_SHAPE.replace('[등장 캐릭터 외모를 매번 구체적으로]', '[등장 캐릭터 (이미지가 있는 캐릭터는 "첨부 이미지 속 이름"으로만 쓰고 외모 묘사 금지)·표정·자세]') : PLAN_SHAPE;
   const charRule = withImg.length
-    ? `캐릭터 규칙 (아주 중요): ${withImg.map(c => c.name).join(', ')} 은(는) 이미 캐릭터 이미지가 있어서, 그 이미지를 첨부해 장면을 만들 거야. 그러니 이 캐릭터들의 외모(색·털·옷·체형·얼굴 등)는 imagePromptKo / boardPrompt / videoPrompt 어디에도 다시 묘사하지 마. "첨부한 이미지 속 ${withImg[0].name}"처럼 이름과 첨부 이미지로만 가리키고, 동작·표정·자세·위치·배경·카메라·조명 위주로 써. 각 프롬프트 끝에 "첨부한 캐릭터 이미지와 똑같은 모습으로 일관되게 (keep the characters exactly as in the attached reference images)"를 넣어.${noImg.length ? `\n이미지가 없는 캐릭터(${noImg.map(c => c.name).join(', ')})만 외모를 장면마다 같은 말로 구체적으로 적어.` : ''}`
+    ? `캐릭터 규칙 (아주 중요): ${withImg.map(c => c.name).join(', ')} 은(는) 이미 캐릭터 이미지가 있어서, 그 이미지를 첨부해 장면을 만들 거야. 그러니 이 캐릭터들의 외모(색·털·옷·체형·얼굴 등)는 imagePromptKo / boardPrompt / videoPrompt 어디에도 다시 묘사하지 마. "첨부한 이미지 속 ${withImg[0].name}"처럼 이름과 첨부 이미지로만 가리키고, 동작·표정·자세·위치·배경·카메라·조명 위주로 써. boardPrompt·videoPrompt 끝에는 "Keep the characters exactly as in the attached reference images."를 넣어 (imagePromptKo 끝에는 "첨부한 캐릭터 이미지와 똑같은 모습으로").${noImg.length ? `\n이미지가 없는 캐릭터(${noImg.map(c => c.name).join(', ')})만 외모를 장면마다 같은 말로 구체적으로 적어.` : ''}`
     : '가장 중요: 각 장면의 imagePromptKo / boardPrompt 는 그 장면의 이미지를 바로 만들 수 있는 완성된 프롬프트여야 해. 캐릭터 외모·그림 스타일을 장면마다 똑같은 말로 반복해 적어서 모든 장면이 같은 캐릭터·같은 스타일로 그려지게 해.';
   return `너는 유튜브 영상 연출가야. AI 영상 도구(Google Flow / Veo)로 만들 영상을 장면별로 기획해 줘.
 참고 영상 분석: ${analysisBrief()}
@@ -1931,6 +1929,7 @@ function planPrompt(forApp) {
 ${elemList().length ? `꼭 넣을 요소 (사용자가 고름): ${elemList().join(' / ')}\n[필수] 위 요소가 하나도 빠짐없이 최소 한 장면에 분명히 나오게 하고, 그 장면의 summary·action·imagePromptKo·boardPrompt·videoPrompt 에 구체적으로 드러나게 써 줘.\n` : ''}분량: ${lenText()}
 규칙: 한 장면 = 약 8초 한 클립, 한 장면에 한 동작. 막연한 칭찬 단어 금지. 첫 장면은 시선을 끄는 훅으로.
 ${charRule}
+영어 규칙: boardPrompt 와 videoPrompt 는 반드시 완성된 영어 프롬프트로 써. 스토리·꼭 넣을 요소·사용자가 한국어로 적은 내용도 영어로 옮겨 넣고, 캐릭터 이름 같은 고유명사는 그대로 둬. (imagePromptKo 는 사용자가 이해하기 위한 한국어 설명)
 ${forApp
   ? `답은 설명 없이 아래 모양의 JSON 하나만, 코드 블록(\`\`\`json … \`\`\`)에 넣어 줘. 키 이름은 영어 그대로 두고 값은 한국어(boardPrompt·videoPrompt 만 영어)로. 이미지나 동영상은 만들지 말고 글로만 답해.
 ${shape}`
@@ -2053,8 +2052,8 @@ function renderPlan() {
     [['등장', s.characters], ['장소', s.place], ['행동', s.action], ['카메라', s.camera], ['조명·색감', s.light], ['소리', s.sound]].forEach(([k, v]) => { if (v) { const d = el('div', 'cmeta'); d.append(el('b', null, k + ': '), document.createTextNode(v)); c.appendChild(d); } });
     const ip = el('div', 'iprompt');
     ip.appendChild(el('div', 'iplabel', '🖼️ 이 장면 이미지 프롬프트'));
-    if (s.imagePromptKo) { ip.appendChild(el('div', 'outbox small-out', s.imagePromptKo)); ip.appendChild(copyBtn(() => s.imagePromptKo, '한국어 복사')); }
-    if (s.boardPrompt) { ip.appendChild(el('div', 'outbox small-out', s.boardPrompt)); ip.appendChild(copyBtn(() => s.boardPrompt, '영어 복사')); }
+    if (s.imagePromptKo) ip.appendChild(el('div', 'outbox small-out', '(한국어 · 이해용) ' + s.imagePromptKo));
+    if (s.boardPrompt) { ip.appendChild(el('div', 'outbox small-out', s.boardPrompt)); ip.appendChild(copyBtn(() => s.boardPrompt, '영어 프롬프트 복사')); }
     c.appendChild(ip);
     const det = el('details', 'cprompt');
     det.appendChild(el('summary', null, '🎥 Flow 영상 프롬프트 보기 · 복사'));
@@ -2064,7 +2063,7 @@ function renderPlan() {
     box.appendChild(c);
   });
   const row = el('div', 'ai-row');
-  row.append(copyBtn(() => planAsText(), '📋 전체 기획 복사'), copyBtn(() => p.scenes.map(s => `[장면 ${s.no}] ${s.imagePromptKo || s.boardPrompt}`).join('\n\n'), '🖼️ 모든 장면 이미지 프롬프트 복사 (한국어)'), copyBtn(() => p.scenes.map(s => `[Scene ${s.no}] ${s.boardPrompt}`).join('\n\n'), '🖼️ 영어로 복사'));
+  row.append(copyBtn(() => planAsText(), '📋 전체 기획 복사'), copyBtn(() => p.scenes.map(s => `[Scene ${s.no}] ${s.boardPrompt || s.imagePromptKo}`).join('\n\n'), '🖼️ 모든 장면 이미지 프롬프트 복사 (영어)'), copyBtn(() => p.scenes.map(s => `[Scene ${s.no}] ${s.boardPrompt}`).join('\n\n'), '🖼️ 영어로 복사'));
   box.appendChild(row);
   $('planUndo').style.display = studio.history.length ? '' : 'none';
 }
@@ -2321,10 +2320,10 @@ function attachNote() {
 }
 function sceneAppPrompt(s) {
   const cs = sceneChars(s), withImg = cs.filter(hasCharImg), noImg = cs.filter(c => !hasCharImg(c));
-  let t = `장면 ${s.no} 이미지 한 장을 만들어 줘 (비율 ${$('boardRatio').value}). 글자와 말풍선은 넣지 마. 동영상은 만들지 마.`;
-  if (withImg.length) t += `\n첨부한 캐릭터 이미지(${withImg.map((c, i) => `${i + 1}. ${c.name}`).join(', ')})와 똑같은 모습으로 일관되게 그려 줘. 외모는 첨부 이미지를 그대로 따르고, 아래 장면의 동작·표정·위치·배경만 바꿔 줘.`;
-  if (noImg.length) t += `\n캐릭터: ${noImg.map(c => `${c.name}(${c.look})`).join(', ')}`;
-  return t + `\n\n${s.imagePromptKo || s.boardPrompt || s.summary}`;
+  let t = `장면 ${s.no} 이미지 한 장을 아래 영어 프롬프트로 만들어 줘. 동영상은 만들지 마.\n\n${s.boardPrompt || s.imagePromptKo || s.summary}`;
+  if (withImg.length) t += `\nKeep ${withImg.map((c, i) => `${c.name} (attached image ${i + 1})`).join(', ')} exactly as in the attached reference images: same face, colors, outfit and proportions. Only change pose, expression, position and background.`;
+  if (noImg.length) t += `\nCharacters: ${noImg.map(c => `${c.name} — ${c.promptEn || c.look}`).join(' | ')}`;
+  return t + `\nAspect ratio ${$('boardRatio').value}. No text, no speech bubbles.`;
 }
 /* 모든 장면을 한 장의 이미지(스토리보드 시트)로 저장 */
 async function saveBoardSheet() {
@@ -2429,10 +2428,10 @@ async function shareToGemini() {
 function appBoardPrompt(withPhotos) {
   const p = studio.plan, n = p.scenes.length;
   let t = `총 ${n}장면의 스토리보드를 한 장에 만들어줘.`;
-  if (withPhotos && imgCharNames().length) t += `\n첨부한 캐릭터 이미지와 똑같은 모습으로 일관되게.`;
+  if (withPhotos && imgCharNames().length) t += `\nKeep the characters exactly as in the attached character images, consistent in every panel.`;
   const noPhoto = chosenChars().filter(c => !(withPhotos && charImgs[c.id]));
-  if (noPhoto.length) t += `\n캐릭터: ${noPhoto.map(c => `${c.name}(${c.look || c.concept})`).join(', ')}`;
-  t += '\n\n' + p.scenes.map(s => `${s.no}. ${s.imagePromptKo || s.boardPrompt || s.summary}`).join('\n');
+  if (noPhoto.length) t += `\nCharacters: ${noPhoto.map(c => `${c.name} — ${c.promptEn || c.look || c.concept}`).join(' | ')}`;
+  t += '\n\n' + p.scenes.map(s => `${s.no}. ${s.boardPrompt || s.imagePromptKo || s.summary}`).join('\n');
   return t;
 }
 
