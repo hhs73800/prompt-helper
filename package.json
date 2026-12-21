@@ -1,0 +1,8 @@
+{
+  "name": "prompt-helper",
+  "private": true,
+  "description": "이미지/동영상 프롬프트 작성 도우미 (한 파일짜리 웹 프로그램)",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}
