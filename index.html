@@ -467,6 +467,7 @@
             <span class="note">칸 비율</span>
             <select id="boardRatio"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option></select>
           </div>
+          <label class="note" style="display:inline-flex;align-items:center;gap:8px;margin-top:6px;font-size:16px"><input type="checkbox" id="boardScenes" style="width:22px;height:22px" checked> 장면별 프롬프트도 번호 순서로 붙이기</label>
           <div class="ai-row" id="sheetRow" style="display:none">
             <button class="small" id="sheetCopy">🖼️ 캐릭터 시트만 복사</button>
             <button class="small" id="textCopy">📝 요청문(글)만 복사</button>
@@ -2297,22 +2298,12 @@ async function shareToGemini() {
   } catch (e) { if (!(e && e.name === 'AbortError')) copyMsg('공유하지 못했어요: ' + (e && e.message || e)); }
 }
 function appBoardPrompt(withPhotos) {
-  const p = studio.plan, n = p.scenes.length, ratio = $('boardRatio').value;
-  const cols = n <= 3 ? n : (ratio === '9:16' ? Math.min(5, Math.ceil(n / 2)) : (n === 4 ? 2 : Math.min(4, Math.ceil(Math.sqrt(n * 1.3)))));
-  const rows = Math.ceil(n / cols);
-  const cs = chosenChars();
-  return `스토리보드 이미지 "한 장"을 만들어 줘. 한 장의 이미지 안에 아래 ${n}개 장면을 작은 칸(패널)으로 나란히 배치한 스토리보드야.
-- 배치: ${rows}줄 × ${cols}칸 격자, 왼쪽 위부터 장면 순서대로 (1번 → ${n}번)
-- 칸 하나의 비율: ${ratio}, 칸 사이에 얇은 흰 여백
-- 칸마다 왼쪽 위 모서리에 장면 번호 숫자만 작게. 그 밖의 글자·자막·말풍선은 넣지 마.
-- 모든 칸에서 캐릭터의 얼굴·색·옷·그림체를 똑같이 유지해 줘.
-- 이미지는 이 한 장만 만들고, 장면별로 따로 만들거나 동영상을 만들지 마.${attachNote()}
-
-캐릭터:
-${cs.map(c => withPhotos && charImgs[c.id] ? `- ${c.name}: 첨부한 사진 그대로` : `- ${c.name}: ${c.look || c.concept}`).join('\n') || '- (기획의 등장인물 그대로)'}
-
-장면:
-` + p.scenes.map(s => `${s.no}. ${s.imagePromptKo || s.boardPrompt || s.summary}`).join('\n');
+  const p = studio.plan, n = p.scenes.length;
+  let t = `총 ${n}장면의 스토리보드를 한 장에 만들어줘.`;
+  const noPhoto = chosenChars().filter(c => !(withPhotos && charImgs[c.id]));
+  if (noPhoto.length) t += `\n캐릭터: ${noPhoto.map(c => `${c.name}(${c.look || c.concept})`).join(', ')}`;
+  if (studio.boardScenes !== false) t += '\n\n' + p.scenes.map(s => `${s.no}. ${s.imagePromptKo || s.boardPrompt || s.summary}`).join('\n');
+  return t;
 }
 
 /* 이미지 만들기 (나노 바나나 계열). 새 방식 → 예전 방식 순서로 시도 */
@@ -2406,6 +2397,8 @@ function initStudio() {
   $('boardModel').addEventListener('change', () => { studio.boardModel = $('boardModel').value; save(); });
   $('boardRatio').addEventListener('change', () => { studio.boardRatio = $('boardRatio').value; save(); });
   $('boardAppCopy').addEventListener('click', () => copyBoardRequest($('boardAppCopy')));
+  $('boardScenes').checked = studio.boardScenes !== false;
+  $('boardScenes').addEventListener('change', () => { studio.boardScenes = $('boardScenes').checked; save(); });
   $('sheetCopy').addEventListener('click', () => copySheetOnly($('sheetCopy')));
   $('textCopy').addEventListener('click', () => copyText(appBoardPrompt(true), $('textCopy')));
   $('sheetShare').addEventListener('click', shareToGemini);
