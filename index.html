@@ -385,7 +385,7 @@
             </select>
           </label>
           <label>결과 확인 간격 (초, 15~30)<input type="number" id="ms_pollSec" min="15" max="30" step="1"></label>
-          <label>오래 걸림 알림까지 (분)<input type="number" id="ms_timeoutMin" min="5" max="600" step="5"></label>
+          <label>뮤리 소식(status.json)이 끊기고 몇 분 지나면 "오래 멈춤"으로 볼까요? (분)<input type="number" id="ms_timeoutMin" min="5" max="600" step="5"></label>
           <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ms_logPrompts"> 작업 기록에 프롬프트 전문 남기기 (기본: 끔 · 해시만 남김)</label>
           <div class="ai-row">
             <button class="small primary" id="muriSave">설정 저장</button>
@@ -2652,7 +2652,7 @@ const MuriCore = (() => {
     clientId: '', rootFolderId: '', inboxFolderId: '', outboxFolderId: '', templatesFolderId: '',
     scope: 'https://www.googleapis.com/auth/drive',
     pollSec: 20,            // 결과 확인 간격 (15~30초)
-    timeoutMin: 30,         // 이 시간이 지나면 '오래 걸려요' 표시 + 자동 확인 멈춤 (재제출은 절대 안 함)
+    timeoutMin: 30,         // status.json updated_at 이 이 시간 넘게 안 바뀌면 '오래 멈춤' 표시 + 자동 확인 멈춤 (재제출은 절대 안 함)
     logPrompts: false       // true 면 로그에 프롬프트 전문, 기본은 해시만
   };
   /* 화면에 보여 줄 단계 */
@@ -2917,18 +2917,30 @@ const MuriCore = (() => {
         if (!f.length) { this._set(jobId, { phase: 'waiting_muri', error: null }); return this.o.store.get(jobId); }
         folderId = f[0].id;
         this._log(jobId, '결과 폴더', `outbox/${jobId} 생김`);
-        this._set(jobId, { outbox_folder_id: folderId, phase: 'generating', error: null });
+        this._set(jobId, { outbox_folder_id: folderId, error: null });
       }
       const files = await drive.list(folderId, { folder: false });
       const byName = {}; files.forEach(f => { if (!byName[f.name]) byName[f.name] = f; });
+      // status.json: 뮤리가 시작할 때 만들고 캐릭터 1개를 마칠 때마다 고침. 없거나 이상해도 실패로 보지 않음
       if (byName['status.json']) {
-        try {
-          const st = JSON.parse(await drive.readText(byName['status.json'].id));
-          const n = [st.status, st.message || st.summary || st.progress].filter(Boolean).map(String).join(' · ');
-          this._set(jobId, { muri_status: n.slice(0, 300) });
-        } catch (e) { /* status.json 은 참고용. 읽기 실패해도 실패로 보지 않음 */ }
+        let st = null;
+        try { st = JSON.parse(await drive.readText(byName['status.json'].id)); }
+        catch (e) { if (e instanceof MuriError && e.kind !== 'json') throw e; this._log(jobId, 'status.json', '읽지 못함 (무시)'); }
+        if (st && typeof st === 'object') {
+          if (st.job_id !== job.job_id || st.type !== job.type) this._log(jobId, 'status.json', `작업 번호/종류가 달라서 무시 (${st.job_id} / ${st.type})`);
+          else {
+            const num = v => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : null);
+            const prog = { status: st.status == null ? '' : String(st.status), started_at: st.started_at || null, updated_at: st.updated_at || null,
+              total_count: num(st.total_count), completed_count: num(st.completed_count), success_count: num(st.success_count), failure_count: num(st.failure_count),
+              current_character_id: st.current_character_id || null };
+            const old = job.progress || {};
+            if (prog.completed_count !== old.completed_count || prog.updated_at !== old.updated_at) this._log(jobId, 'status.json', `${prog.status} ${prog.completed_count}/${prog.total_count} 현재 ${prog.current_character_id || '-'}`);
+            this._set(jobId, { progress: prog });
+          }
+        }
       }
-      if (!byName['result.json']) { this._set(jobId, { phase: 'generating', error: null }); return this.o.store.get(jobId); }
+      const hasStatus = !!(this.o.store.get(jobId).progress);
+      if (!byName['result.json']) { this._set(jobId, { phase: hasStatus ? 'generating' : 'waiting_muri', error: null }); return this.o.store.get(jobId); }
       let result;
       try { result = JSON.parse(await drive.readText(byName['result.json'].id)); }
       catch (e) {
@@ -3018,18 +3030,17 @@ const MuriCore = (() => {
       const job = this.o.store.get(jobId);
       if (!isActive(job)) return job;
       const cfg = this.cfg;
-      if (job.submitted_at && !job.overdue) {
-        const limit = (job.timeout_until ? new Date(job.timeout_until) : new Date(new Date(job.submitted_at).getTime() + (Number(cfg.timeoutMin) || 30) * 60000));
-        if (this.now() > limit) {
-          this._log(jobId, '제한 시간', '오래 걸려서 자동 확인을 멈춤 (재제출 안 함)');
-          return this._set(jobId, { overdue: true, next_check_at: null });
-        }
-      }
-      if (job.overdue) return job;
       try {
         const j = await this.check(jobId);
         this.fails[jobId] = 0;
-        if (isActive(j)) this.schedule(jobId, this.nextDelay(jobId));
+        if (!isActive(j)) return j;
+        // 멈춤 판단: 전체 경과 시간이 아니라 마지막 소식(status.json updated_at) 기준
+        if (this.isStalled(j)) {
+          if (!j.overdue) this._log(jobId, '오래 멈춤', `${cfg.timeoutMin}분 넘게 새 소식 없음 → 자동 확인 멈춤 (재제출 안 함)`);
+          return this._set(jobId, { overdue: true, next_check_at: null });
+        }
+        if (j.overdue) { this._log(jobId, '다시 진행', '새 소식이 있어 계속 확인'); this._set(jobId, { overdue: false }); }
+        this.schedule(jobId, this.nextDelay(jobId));
         return this.o.store.get(jobId);
       } catch (e) {
         const err = e instanceof MuriError ? e : new MuriError('unknown', null, String(e && e.message || e));
@@ -3041,16 +3052,21 @@ const MuriCore = (() => {
         return this.o.store.get(jobId);
       }
     }
-    /* 화면을 다시 열었을 때: 저장된 진행 중 작업을 모두 이어서 확인 */
+    /* 마지막으로 살아 있다는 소식을 받은 시각: 제출 시각, status.json updated_at, '계속 기다리기'를 누른 시각 중 가장 늦은 것 */
+    lastAlive(job) {
+      const t = [job.submitted_at, job.progress && job.progress.updated_at, job.waited_from].map(x => (x ? new Date(x).getTime() : NaN)).filter(Number.isFinite);
+      return t.length ? Math.max(...t) : this.now().getTime();
+    }
+    isStalled(job) { return this.now().getTime() - this.lastAlive(job) > (Number(this.cfg.timeoutMin) || 30) * 60000; }
+    /* 화면을 다시 열었을 때: 저장된 진행 중 작업을 모두 이어서 확인 (오래 멈춤 표시된 것도 한 번은 확인) */
     resumeAll() {
-      const list = this.o.store.activeAll().filter(j => j.submitted_at && !j.overdue);
+      const list = this.o.store.activeAll().filter(j => j.submitted_at);
       list.forEach(j => { this._set(j.job_id, { paused: null }); this.schedule(j.job_id, 1000); });
       return list.map(j => j.job_id);
     }
     /* 오래 걸릴 때 '계속 기다리기' */
     keepWaiting(jobId) {
-      const until = new Date(this.now().getTime() + (Number(this.cfg.timeoutMin) || 30) * 60000).toISOString();
-      this._set(jobId, { overdue: false, timeout_until: until, paused: null });
+      this._set(jobId, { overdue: false, waited_from: this.now().toISOString(), paused: null });
       this.schedule(jobId, 500);
     }
     /* 이 화면에서만 기다리기 취소 (뮤리 쪽 작업은 멈추지 않음) */
@@ -3061,7 +3077,7 @@ const MuriCore = (() => {
     /* 취소했던 작업을 다시 확인하기 */
     resumeLocal(jobId) {
       const job = this.o.store.get(jobId); if (!job) return null;
-      this._set(jobId, { cancelled: false, phase: job.outbox_folder_id ? 'generating' : 'waiting_muri', overdue: false, timeout_until: new Date(this.now().getTime() + (Number(this.cfg.timeoutMin) || 30) * 60000).toISOString(), note: '' });
+      this._set(jobId, { cancelled: false, phase: job.progress ? 'generating' : 'waiting_muri', overdue: false, waited_from: this.now().toISOString(), note: '' });
       this.schedule(jobId, 500);
       return this.o.store.get(jobId);
     }
@@ -3223,15 +3239,17 @@ async function muriSend(force) {
 
 /* ---------- 화면 ---------- */
 const STAGE_ORDER = ['preparing', 'waiting_muri', 'generating', 'downloading', 'done'];
+const progressText = job => { const p = job.progress; return p && p.total_count ? `${p.completed_count || 0}/${p.total_count}` : ''; };
 const fmtTime = iso => iso ? new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '-';
 function fmtDur(ms) { ms = Math.max(0, ms); const m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60; return m ? `${m}분 ${s}초` : `${s}초`; }
 function stageBar(job) {
   const box = el('div', 'mstages');
   const end = { partial_failed: ['일부 실패', 'warnst'], needs_approval: ['승인 필요', 'warnst'], failed: ['실패', 'bad'], submit_failed: ['보내기 실패', 'bad'], cancelled: ['기다리기 취소됨', 'warnst'] }[job.phase];
-  const reached = end ? (job.result_status ? 4 : job.outbox_folder_id ? 2 : job.submitted_at ? 1 : 0) : STAGE_ORDER.indexOf(job.phase);
+  const reached = end ? (job.result_status ? 4 : job.progress ? 2 : job.submitted_at ? 1 : 0) : STAGE_ORDER.indexOf(job.phase);
   STAGE_ORDER.forEach((p, i) => {
     if (end && p === 'done') return;
-    box.appendChild(el('span', 'mstage' + (i < reached ? ' past' : i === reached && !end ? ' now' : ''), MuriCore.PHASES[p]));
+    const label = MuriCore.PHASES[p] + (p === 'generating' && progressText(job) ? ' ' + progressText(job) : '');
+    box.appendChild(el('span', 'mstage' + (i < reached ? ' past' : i === reached && !end ? ' now' : ''), label));
   });
   if (end) box.appendChild(el('span', 'mstage ' + end[1], end[0]));
   return box;
@@ -3240,8 +3258,16 @@ function phaseHint(job) {
   const since = job.submitted_at ? Date.now() - new Date(job.submitted_at).getTime() : 0;
   switch (job.phase) {
     case 'preparing': return '작업 파일을 Google Drive 에 올리는 중이에요.';
-    case 'waiting_muri': return `뮤리가 아직 이 작업을 가져가지 않았어요 (보낸 지 ${fmtDur(since)}). 뮤리는 5분마다 확인하니 조금만 기다려 주세요.`;
-    case 'generating': return `뮤리가 작업을 시작했어요. 제미나이에서 이미지를 만드는 중이에요 (보낸 지 ${fmtDur(since)}).` + (job.muri_status ? `\n뮤리 상태: ${job.muri_status}` : '');
+    case 'waiting_muri': return `뮤리가 아직 이 작업을 시작하지 않았어요 (보낸 지 ${fmtDur(since)}). 뮤리는 5분마다 확인하니 조금만 기다려 주세요.`;
+    case 'generating': {
+      const p = job.progress || {};
+      const cur = p.current_character_id ? job.characters.find(c => c.character_id === p.current_character_id) : null;
+      let t = `캐릭터 이미지 생성 중 ${progressText(job) || ''}`.trim();
+      if (p.current_character_id) t += ` · 지금: ${cur ? cur.name : ''} (${p.current_character_id})`;
+      if (p.success_count != null || p.failure_count != null) t += `\n성공 ${p.success_count || 0} · 실패 ${p.failure_count || 0}`;
+      t += `\n보낸 지 ${fmtDur(since)}` + (p.updated_at ? ` · 뮤리 마지막 소식 ${fmtTime(p.updated_at)}` : '');
+      return t + '\n캐릭터 1장에 몇 분씩 걸려요. 뮤리가 소식을 계속 보내는 동안은 오래 걸려도 정상이에요.';
+    }
     case 'downloading': return '뮤리가 보낸 이미지를 받는 중이에요.';
     case 'done': return '✓ 모든 캐릭터 이미지를 받아서 캐릭터 카드에 넣었어요. 이제 스토리 단계로 넘어가면 돼요.';
     case 'partial_failed': return '일부 캐릭터는 이미지를 못 받았어요. 받은 이미지는 넣어 두었어요. 아래에서 실패한 캐릭터와 이유를 확인하세요. 자동으로 다시 보내지 않아요.';
@@ -3263,7 +3289,7 @@ function renderJobCard(job, full) {
     if (job.error.kind === 'network' && MuriCore.isActive(job)) t += '\n조금 뒤 자동으로 다시 확인해요.';
     card.appendChild(el('div', 'merr', t));
   }
-  if (job.overdue && MuriCore.isActive(job)) card.appendChild(el('div', 'merr', `⏳ 생각보다 오래 걸리고 있어요 (${muriCfg().timeoutMin}분 넘음). 자동 확인은 잠시 멈췄어요. 작업은 다시 보내지 않았어요.\n"계속 기다리기"를 누르거나, 나중에 이 화면을 열어 "지금 확인"을 눌러 주세요.`));
+  if (job.overdue && MuriCore.isActive(job)) card.appendChild(el('div', 'merr', `⏳ 오래 멈춘 것 같아요. 뮤리에게서 ${muriCfg().timeoutMin}분 넘게 새 소식이 없어요 (마지막 소식: ${fmtTime(new Date(muri.lastAlive(job)).toISOString())}). 자동 확인은 잠시 멈췄고, 작업은 다시 보내지 않았어요.\n"계속 기다리기"나 "지금 확인"을 누르거나, 나중에 이 화면을 다시 열면 한 번 더 확인해요.`));
   // 캐릭터별 결과
   job.characters.forEach(c => {
     const r = job.results && job.results[c.character_id];
@@ -3289,7 +3315,7 @@ function renderJobCard(job, full) {
   if (MuriCore.isActive(job) && job.submitted_at) {
     add('🔄 지금 확인', async () => {
       muri.stop(job.job_id);
-      try { if (job.overdue) { await muri.check(job.job_id); renderMuri(); } else await muri.tick(job.job_id); }
+      try { await muri.tick(job.job_id); }
       catch (e) { stMsg('muriMsg', `⚠️ [${MuriCore.kindLabel(e.kind)}] ${e.message}`); }
     });
     if (job.overdue) add('⏳ 계속 기다리기', () => muri.keepWaiting(job.job_id), 'primary');
@@ -3441,7 +3467,7 @@ function initMuri() {
   // 아이패드는 화면을 내리면 타이머가 멈추므로, 다시 보이면 곧바로 확인
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
-    muriStore.activeAll().filter(j => j.submitted_at && !j.overdue && !j.paused).forEach(j => muri.schedule(j.job_id, 500));
+    muriStore.activeAll().filter(j => j.submitted_at && !j.paused).forEach(j => muri.schedule(j.job_id, 500));
     renderMuri();
   });
   setInterval(() => { if ($('muriBox').open && (muriStore.activeAll().length || driveTokenInfo())) renderMuri(); }, 5000);
