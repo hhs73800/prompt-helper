@@ -467,7 +467,6 @@
             <span class="note">칸 비율</span>
             <select id="boardRatio"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option></select>
           </div>
-          <label class="note" style="display:inline-flex;align-items:center;gap:8px;margin-top:6px;font-size:16px"><input type="checkbox" id="boardScenes" style="width:22px;height:22px" checked> 장면별 프롬프트도 번호 순서로 붙이기</label>
           <div class="ai-row" id="sheetRow" style="display:none">
             <button class="small" id="sheetCopy">🖼️ 캐릭터 시트만 복사</button>
             <button class="small" id="textCopy">📝 요청문(글)만 복사</button>
@@ -2302,7 +2301,7 @@ function appBoardPrompt(withPhotos) {
   let t = `총 ${n}장면의 스토리보드를 한 장에 만들어줘.`;
   const noPhoto = chosenChars().filter(c => !(withPhotos && charImgs[c.id]));
   if (noPhoto.length) t += `\n캐릭터: ${noPhoto.map(c => `${c.name}(${c.look || c.concept})`).join(', ')}`;
-  if (studio.boardScenes !== false) t += '\n\n' + p.scenes.map(s => `${s.no}. ${s.imagePromptKo || s.boardPrompt || s.summary}`).join('\n');
+  t += '\n\n' + p.scenes.map(s => `${s.no}. ${s.imagePromptKo || s.boardPrompt || s.summary}`).join('\n');
   return t;
 }
 
@@ -2397,8 +2396,6 @@ function initStudio() {
   $('boardModel').addEventListener('change', () => { studio.boardModel = $('boardModel').value; save(); });
   $('boardRatio').addEventListener('change', () => { studio.boardRatio = $('boardRatio').value; save(); });
   $('boardAppCopy').addEventListener('click', () => copyBoardRequest($('boardAppCopy')));
-  $('boardScenes').checked = studio.boardScenes !== false;
-  $('boardScenes').addEventListener('change', () => { studio.boardScenes = $('boardScenes').checked; save(); });
   $('sheetCopy').addEventListener('click', () => copySheetOnly($('sheetCopy')));
   $('textCopy').addEventListener('click', () => copyText(appBoardPrompt(true), $('textCopy')));
   $('sheetShare').addEventListener('click', shareToGemini);
