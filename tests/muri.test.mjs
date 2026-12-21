@@ -74,7 +74,7 @@ const chars2 = () => [
   { character_id: 'character-02', name: '콩이', image_prompt: '동글동글 강아지 캐릭터, 전신', output_filename: 'character-02.png', local_id: 'b2' }
 ];
 function putResult(t, jobId, result, images = {}) {
-  const folder = t.drive.add(jobId, t.outbox.id, { folder: true });
+  const folder = t.drive.byName(jobId, t.outbox.id) || t.drive.add(jobId, t.outbox.id, { folder: true });
   for (const [name, bytes] of Object.entries(images)) t.drive.add(name, folder.id, { content: bytes });
   if (result) t.drive.add('result.json', folder.id, { content: typeof result === 'string' ? result : JSON.stringify(result) });
   return folder;
@@ -136,19 +136,51 @@ test('2. job.json.uploading → job.json 이름이 바뀐 뒤에만 제출 완�
   assert.ok(t2.drive.byName('job.json.uploading'), '.uploading 상태로 남아 뮤리가 읽지 않음');
 });
 
-test('3. result.json 이 없으면 대기 상태 유지 (status.json 은 중간 상태로만 표시)', async () => {
+test('3. result.json 이 없으면 대기 상태 유지 (status.json 없으면 뮤리 확인 대기 중)', async () => {
   const t = setup();
   const job = await t.svc.submit('project001', chars2());
   let r = await t.svc.check(job.job_id);
   assert.equal(r.phase, 'waiting_muri');
-  const folder = putResult(t, job.job_id, null);
-  r = await t.svc.check(job.job_id);
-  assert.equal(r.phase, 'generating');
-  t.drive.add('status.json', folder.id, { content: JSON.stringify({ status: 'running', message: '2개 중 1개 생성 중' }) });
-  r = await t.svc.check(job.job_id);
-  assert.equal(r.phase, 'generating');
-  assert.match(r.muri_status, /running/);
+  putResult(t, job.job_id, null);              // 결과 폴더는 생겼지만 status.json 은 아직 없음
+  r = await t.svc.tick(job.job_id);
+  assert.equal(r.phase, 'waiting_muri');
+  assert.equal(r.error, null, '실패로 보지 않음');
   assert.ok(M.isActive(r));
+  assert.equal(t.timers.at(-1).ms, 20000, '계속 확인 예약');
+});
+
+const statusJson = (jobId, o) => JSON.stringify(Object.assign({ job_id: jobId, type: 'character_image_prompts_to_gemini', status: 'running',
+  started_at: '2026-12-21T11:35:00+09:00', updated_at: '2026-12-21T11:43:30+09:00', total_count: 2, completed_count: 0, success_count: 0, failure_count: 0, current_character_id: 'character-01' }, o));
+function setStatus(t, jobId, o) {
+  const folder = t.drive.byName(jobId, t.outbox.id) || t.drive.add(jobId, t.outbox.id, { folder: true });
+  const f = t.drive.byName('status.json', folder.id);
+  if (f) f.content = statusJson(jobId, o); else t.drive.add('status.json', folder.id, { content: statusJson(jobId, o) });
+}
+
+test('3-1. status.json 의 completed_count 가 늘면 진행 표시가 바뀜', async () => {
+  const t = setup();
+  const job = await t.svc.submit('project001', chars2());
+  setStatus(t, job.job_id, { completed_count: 0, current_character_id: 'character-01', unknown_extra: { a: 1 } });
+  let r = await t.svc.check(job.job_id);
+  assert.equal(r.phase, 'generating');
+  assert.equal(r.progress.completed_count, 0); assert.equal(r.progress.total_count, 2);
+  assert.equal(r.progress.current_character_id, 'character-01');
+  assert.equal(r.error, null, '모르는 추가 필드는 오류 아님');
+  setStatus(t, job.job_id, { completed_count: 1, success_count: 1, current_character_id: 'character-02', updated_at: '2026-12-21T11:47:30+09:00' });
+  r = await t.svc.check(job.job_id);
+  assert.equal(r.progress.completed_count, 1);
+  assert.equal(r.progress.success_count, 1);
+  assert.equal(r.progress.current_character_id, 'character-02');
+});
+
+test('3-2. status.json 의 job_id·type 이 다르면 무시하고 로그만 남김', async () => {
+  const t = setup();
+  const job = await t.svc.submit('project001', chars2());
+  setStatus(t, job.job_id, { job_id: '다른-작업', completed_count: 1 });
+  const r = await t.svc.check(job.job_id);
+  assert.equal(r.progress, undefined);
+  assert.equal(r.phase, 'waiting_muri');
+  assert.ok(t.logs.some(l => /status\.json 작업 번호\/종류가 달라서 무시/.test(l)));
 });
 
 test('4. done 결과면 이미지 2개를 받아 각 캐릭터에 연결', async () => {
@@ -213,14 +245,39 @@ for (const st of ['needs_approval', 'failed']) {
   });
 }
 
-test('6-1. 제한 시간(30분)이 지나도 재제출 없이 "오래 걸림" 표시만', async () => {
-  const t = setup();
+test('6-1. 전체 경과가 30분을 넘어도 updated_at 이 최근이면 정상 진행', async () => {
+  const t = setup({ now: new Date('2026-12-21T11:30:00+09:00') });
   const job = await t.svc.submit('project001', chars2());
-  t.advance(31 * 60000);
+  t.advance(50 * 60000);                         // 12:20 (보낸 지 50분)
+  setStatus(t, job.job_id, { completed_count: 1, updated_at: '2026-12-21T12:10:00+09:00' });   // 10분 전 소식
   const r = await t.svc.tick(job.job_id);
+  assert.equal(r.overdue, false);
+  assert.equal(r.phase, 'generating');
+  assert.ok(t.timers.at(-1).ms <= 30000, '계속 확인');
+});
+
+test('6-1b. updated_at 이 30분 넘게 멈추면 재제출 없이 "오래 멈춤" 표시, 소식이 오면 다시 진행', async () => {
+  const t = setup({ now: new Date('2026-12-21T11:30:00+09:00') });
+  const job = await t.svc.submit('project001', chars2());
+  setStatus(t, job.job_id, { completed_count: 1, updated_at: '2026-12-21T11:40:00+09:00' });
+  t.advance(41 * 60000);                         // 12:11 → 마지막 소식에서 31분
+  const timers = t.timers.length;
+  let r = await t.svc.tick(job.job_id);
   assert.equal(r.overdue, true);
-  assert.ok(M.isActive(r), '여전히 진행 중으로 취급 (중복 제출 막음)');
-  assert.equal(t.drive.calls.filter(c => c[0] === 'upload').length, 1);
+  assert.ok(M.isActive(r), '진행 중으로 취급 (중복 제출 막음)');
+  assert.equal(t.timers.length, timers, '자동 확인 멈춤');
+  assert.equal(t.drive.calls.filter(c => c[0] === 'upload').length, 1, '재제출 없음');
+  // 나중에 다시 열었더니 뮤리가 다시 움직였음
+  setStatus(t, job.job_id, { completed_count: 2, updated_at: '2026-12-21T12:10:30+09:00' });
+  r = await t.svc.tick(job.job_id);
+  assert.equal(r.overdue, false);
+  // status.json 도 없이 30분 넘게 아무 소식 없으면 제출 시각 기준으로 멈춤
+  const t2 = setup({ now: new Date('2026-12-21T11:30:00+09:00') });
+  const job2 = await t2.svc.submit('project001', chars2());
+  t2.advance(31 * 60000);
+  r = await t2.svc.tick(job2.job_id);
+  assert.equal(r.overdue, true);
+  assert.equal(r.phase, 'waiting_muri');
 });
 
 test('6-2. 네트워크 오류면 확인 간격이 점점 늘어남 (백오프)', async () => {
@@ -263,6 +320,9 @@ test('7. 프로그램을 다시 켜도 진행 중 job_id 확인을 이어감', a
   const t2 = setup({ storage, drive: t1.drive });
   const resumed = t2.svc.resumeAll();
   assert.deepEqual([...resumed], [job.job_id]);
+  setStatus(t2, job.job_id, { completed_count: 1 });
+  await t2.timers.at(-1).fn();
+  assert.equal(t2.store.get(job.job_id).progress.completed_count, 1, '재시작 후 status.json 확인');
   putResult(t2, job.job_id, result(job.job_id, 'done', [
     { character_id: 'character-01', status: 'done', image_file: 'character-01.png' },
     { character_id: 'character-02', status: 'done', image_file: 'character-02.png' }
