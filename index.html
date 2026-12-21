@@ -200,6 +200,24 @@
   }
   .bar { height: 6px; background: var(--line); border-radius: 3px; max-width: 840px; margin: 6px auto 0; overflow: hidden; }
   .bar div { height: 100%; background: var(--ok); width: 0; transition: width .2s; }
+  /* 뮤리 작업 큐 */
+  .muri { margin-top: 16px; border: 2px solid #7e57c2; border-radius: 14px; padding: 12px 14px; background: #faf7ff; }
+  .muri > summary { cursor: pointer; font-size: 19px; font-weight: 700; color: #4527a0; }
+  .mstages { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  .mstage { font-size: 14px; padding: 4px 10px; border-radius: 20px; background: #eceff1; color: #78909c; }
+  .mstage.past { background: #e8f5e9; color: var(--ok); }
+  .mstage.now { background: #7e57c2; color: #fff; font-weight: 700; }
+  .mstage.bad { background: #ffebee; color: #c62828; font-weight: 700; }
+  .mstage.warnst { background: var(--warn-bg); color: var(--warn); font-weight: 700; }
+  .mjob { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 10px; font-size: 15px; }
+  .mjob .mid { font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: var(--sub); overflow-wrap: anywhere; }
+  .mrow { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+  .mrow b { flex: none; }
+  .merr { background: #ffebee; color: #b71c1c; border-radius: 8px; padding: 8px 12px; font-size: 15px; margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .mlog { font-family: ui-monospace, Menlo, monospace; font-size: 12px; white-space: pre-wrap; max-height: 220px; overflow: auto; background: #f7f8fa; padding: 8px; border-radius: 8px; }
+  .mset label { display: block; font-size: 15px; color: var(--sub); margin-top: 8px; }
+  .mset input[type=text], .mset input[type=number], .mset select { width: 100%; font-size: 16px; padding: 8px 10px; border-radius: 8px; border: 2px solid var(--line); font-family: inherit; }
+  .muribadge { font-size: 13px; background: #ede7f6; color: #4527a0; border-radius: 8px; padding: 2px 8px; display: inline-block; margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -332,6 +350,51 @@
         <button class="small primary" id="charNext">체크한 캐릭터로 스토리 만들기 →</button>
       </div>
       <div class="info" id="charMsg" style="display:none"></div>
+
+      <details class="muri" id="muriBox">
+        <summary>🤖 뮤리에게 캐릭터 이미지 맡기기 (Google Drive)</summary>
+        <p class="desc">체크한 캐릭터의 이미지 요청문을 Google Drive 의 <b>MuriJobs</b> 폴더로 보내면, 뮤리가 내 제미나이에서 이미지를 만들어 돌려줘요. 받은 이미지는 캐릭터 카드에 자동으로 들어가요.</p>
+        <div class="info">⏱️ 뮤리는 <b>5분마다</b> 새 작업을 확인해요. 보낸 뒤 뮤리가 가져가기까지 최대 약 5분, 그 뒤 제미나이가 이미지를 만드는 시간이 더 걸려요.
+화면을 켜 두지 않아도 돼요. 나중에 이 주소를 다시 열면 진행 중인 작업을 이어서 확인해요.</div>
+        <div class="ai-row" style="margin-top:10px">
+          <span id="muriConn" class="status" style="margin:0">Drive 연결 안 됨</span>
+        </div>
+        <div class="ai-row">
+          <button class="small" id="muriLogin">🔐 Google Drive 연결</button>
+          <button class="small" id="muriLogout" style="display:none">연결 끊기</button>
+        </div>
+        <div class="ai-row">
+          <button class="big start" id="muriSend">🤖 체크한 캐릭터 이미지 뮤리에게 보내기</button>
+        </div>
+        <div class="info" id="muriMsg" style="display:none"></div>
+        <div id="muriJob"></div>
+        <details class="cprompt" id="muriHistBox"><summary>지난 작업 보기</summary><div id="muriHist"></div></details>
+        <details class="cprompt mset" id="muriSetBox">
+          <summary>⚙️ 설정 (처음 한 번)</summary>
+          <p class="desc">설정 방법은 <a href="https://github.com/hhs73800/prompt-helper#뮤리-연동-google-drive-설정" target="_blank" rel="noopener">설명서</a>에 단계별로 적어 두었어요. 값은 이 브라우저에만 저장돼요.</p>
+          <label>OAuth 클라이언트 ID (…apps.googleusercontent.com)<input type="text" id="ms_clientId" autocomplete="off" spellcheck="false"></label>
+          <label>MuriJobs 폴더 ID 또는 폴더 주소<input type="text" id="ms_rootFolderId" autocomplete="off" spellcheck="false"></label>
+          <div class="ai-row"><button class="small" id="muriFind">📂 MuriJobs 안의 inbox·outbox·templates 자동 찾기 (연결 후)</button></div>
+          <label>inbox 폴더 ID<input type="text" id="ms_inboxFolderId" autocomplete="off" spellcheck="false"></label>
+          <label>outbox 폴더 ID<input type="text" id="ms_outboxFolderId" autocomplete="off" spellcheck="false"></label>
+          <label>templates 폴더 ID<input type="text" id="ms_templatesFolderId" autocomplete="off" spellcheck="false"></label>
+          <label>Drive 권한 범위
+            <select id="ms_scope">
+              <option value="https://www.googleapis.com/auth/drive">drive (권장 · 뮤리가 만든 결과 파일을 읽으려면 필요)</option>
+              <option value="https://www.googleapis.com/auth/drive.file">drive.file (가장 좁음 · 뮤리 결과를 못 읽을 수 있음)</option>
+            </select>
+          </label>
+          <label>결과 확인 간격 (초, 15~30)<input type="number" id="ms_pollSec" min="15" max="30" step="1"></label>
+          <label>오래 걸림 알림까지 (분)<input type="number" id="ms_timeoutMin" min="5" max="600" step="5"></label>
+          <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ms_logPrompts"> 작업 기록에 프롬프트 전문 남기기 (기본: 끔 · 해시만 남김)</label>
+          <div class="ai-row">
+            <button class="small primary" id="muriSave">설정 저장</button>
+            <button class="small" id="muriTest">연결 확인</button>
+          </div>
+          <div class="status" id="muriSetMsg"></div>
+        </details>
+        <details class="cprompt" id="muriLogBox"><summary>📝 작업 기록 (job_id·단계별 결과, 토큰·프롬프트 원문 없음)</summary><div class="mlog" id="muriLog"></div></details>
+      </details>
     </div>
 
     <div class="card" id="stStory" style="display:none">
@@ -1446,8 +1509,8 @@ const IMG_STORE = 'promptHelper.images';
 try { const d = JSON.parse(localStorage.getItem(IMG_STORE) || '{}'); Object.assign(charImgs, d.chars || {}); Object.assign(boardImgs, d.boards || {}); } catch (e) {}
 let imgSaveWarned = false;
 function saveImgs() {
-  try { localStorage.setItem(IMG_STORE, JSON.stringify({ chars: charImgs, boards: boardImgs })); }
-  catch (e) { if (!imgSaveWarned) { imgSaveWarned = true; console.warn('이미지 보관 공간 부족', e); } }
+  try { localStorage.setItem(IMG_STORE, JSON.stringify({ chars: charImgs, boards: boardImgs })); return true; }
+  catch (e) { if (!imgSaveWarned) { imgSaveWarned = true; console.warn('이미지 보관 공간 부족', e); } return false; }
 }
 /* 이미지를 적당한 크기(긴 변 1024px)로 줄여서 dataURL 로 */
 function fileToSmallDataUrl(file, maxSide) {
@@ -1637,6 +1700,7 @@ JSON 으로만: {"chars": [{"name": "이름", "concept": "한 줄 콘셉트", "l
       const list = (r.chars || []).slice(0, need).map(c => ({ id: uid(), keep: false, name: str(c.name), concept: str(c.concept), look: str(c.look), personality: str(c.personality), why: str(c.why), promptKo: str(c.promptKo), promptEn: str(c.promptEn) }));
       if (!list.length) throw new GeminiError('제미나이의 답이 비어 있었어요. 다시 한 번 눌러 보세요.', 'empty');
       studio.chars = keep.concat(list);
+      ensureCharIds();
       stMsg('charMsg', onlyRest ? `✓ 체크한 ${keep.length}개는 그대로 두고 ${list.length}개를 새로 만들었어요.` : '✓ 캐릭터 5개를 추천했어요. 마음에 드는 캐릭터를 체크하세요. 여러 개 골라도 돼요.');
       renderChars(); save();
       showStep('stChars');
@@ -1645,12 +1709,13 @@ JSON 으로만: {"chars": [{"name": "이름", "concept": "한 줄 콘셉트", "l
 }
 
 function renderChars() {
+  ensureCharIds();
   const box = $('charList'); box.innerHTML = '';
   studio.chars.forEach(c => {
     const card = el('div', 'ccard' + (c.keep ? ' on' : ''));
     const head = el('label', 'chead');
     const cb = el('input'); cb.type = 'checkbox'; cb.checked = c.keep;
-    cb.addEventListener('change', () => { c.keep = cb.checked; card.classList.toggle('on', c.keep); save(); });
+    cb.addEventListener('change', () => { c.keep = cb.checked; card.classList.toggle('on', c.keep); save(); renderMuri(); });
     head.append(cb, el('b', null, c.name), el('span', 'ctag', '마음에 들어요'));
     card.appendChild(head);
     card.appendChild(el('div', 'cline', c.concept));
@@ -1672,6 +1737,7 @@ function renderChars() {
     const put = f => putCharFile(c, f);
     if (charImgs[c.id]) {
       const im = el('img', 'cimg'); im.src = charImgs[c.id]; im.alt = c.name; imgDet.appendChild(im);
+      if (c.muriImage) imgDet.appendChild(el('div', 'muribadge', `🤖 뮤리가 만든 이미지 · ${c.muriImage.path} · ${new Date(c.muriImage.completed_at).toLocaleString('ko-KR')}\n작업 ${c.muriImage.job_id}`)).style.whiteSpace = 'pre-line';
     } else {
       imgDet.appendChild(el('div', 'note', '③ 앱에서 만든 이미지를 복사해서 아래 점선 상자에 붙여 넣거나, 저장한 파일을 넣어요.'));
       imgDet.appendChild(makePasteBox({ char: c.id }, put));
@@ -1680,7 +1746,7 @@ function renderChars() {
     row2.appendChild(fileButton(charImgs[c.id] ? '📁 다른 이미지로 바꾸기' : '📁 파일로 넣기', put));
     if (charImgs[c.id]) {
       const dl = el('button', 'small', '💾 저장'); dl.addEventListener('click', () => saveBlob(dataUrlToBlob(charImgs[c.id]), `캐릭터_${safeName(c.name)}.jpg`, true)); row2.appendChild(dl);
-      const rm = el('button', 'small', '빼기'); rm.addEventListener('click', () => { delete charImgs[c.id]; saveImgs(); renderChars(); renderRefs(); }); row2.appendChild(rm);
+      const rm = el('button', 'small', '빼기'); rm.addEventListener('click', () => { delete charImgs[c.id]; delete c.muriImage; saveImgs(); save(); renderChars(); renderRefs(); }); row2.appendChild(rm);
     }
     imgDet.appendChild(row2);
     card.appendChild(imgDet);
@@ -1698,6 +1764,7 @@ ${c.promptEn ? '\n(English) ' + c.promptEn : ''}`;
 async function putCharFile(c, file) {
   try {
     charImgs[c.id] = await fileToSmallDataUrl(file);
+    delete c.muriImage;
     if (!c.keep) c.keep = true;           // 이미지를 넣은 캐릭터는 고른 것으로
     saveImgs(); save(); renderChars(); renderRefs();
     stMsg('charMsg', `✓ "${c.name}" 이미지를 넣었어요. 스토리보드를 만들 때 참고 이미지로 써요.`);
@@ -2572,6 +2639,815 @@ ${mode === 'video' ? '5. 한 클립에 동작이 많으면 tips 에 클립을 �
   btn.disabled = false; btn.textContent = '✨ AI로 다듬기 (제미나이)';
 }
 
+/* MURI-CORE-BEGIN
+   =========================================================
+   뮤리 작업 큐 (Google Drive MuriJobs 폴더)
+   - 화면(DOM)과 상관없는 부분만 여기에 둔다. tests/ 의 Node 테스트가 이 구간만 잘라 내어 실행한다.
+   - 토큰·시크릿은 로그에 남기지 않는다. 프롬프트는 기본으로 해시만 남긴다.
+   ========================================================= */
+const MuriCore = (() => {
+  const JOB_TYPE = 'character_image_prompts_to_gemini';
+  const FOLDER_MIME = 'application/vnd.google-apps.folder';
+  const DEFAULTS = {
+    clientId: '', rootFolderId: '', inboxFolderId: '', outboxFolderId: '', templatesFolderId: '',
+    scope: 'https://www.googleapis.com/auth/drive',
+    pollSec: 20,            // 결과 확인 간격 (15~30초)
+    timeoutMin: 30,         // 이 시간이 지나면 '오래 걸려요' 표시 + 자동 확인 멈춤 (재제출은 절대 안 함)
+    logPrompts: false       // true 면 로그에 프롬프트 전문, 기본은 해시만
+  };
+  /* 화면에 보여 줄 단계 */
+  const PHASES = {
+    preparing:      '제출 준비 중',
+    waiting_muri:   '뮤리 확인 대기 중',
+    generating:     '제미나이 이미지 생성 중',
+    downloading:    '결과 다운로드 중',
+    done:           '완료',
+    partial_failed: '일부 실패',
+    needs_approval: '승인 필요',
+    failed:         '실패',
+    submit_failed:  '보내기 실패',
+    cancelled:      '기다리기 취소됨 (이 화면만)'
+  };
+  const ACTIVE = ['preparing', 'waiting_muri', 'generating', 'downloading'];
+  const isActive = job => !!job && ACTIVE.includes(job.phase) && !job.cancelled;
+
+  /* ---------- 오류 종류 ---------- */
+  const ERR_TEXT = {
+    auth: 'Google Drive 로그인이 만료됐거나 안 되어 있어요. "Drive 연결"을 다시 눌러 주세요.',
+    permission: 'Google Drive 권한이 부족해요. 연결할 때 Drive 접근을 허용했는지, 폴더가 내 계정 것인지 확인해 주세요.',
+    not_found: '폴더나 파일을 찾을 수 없어요. 설정의 폴더 ID가 맞는지 확인해 주세요.',
+    network: '인터넷 연결이 불안정해요. 조금 뒤 자동으로 다시 확인해요.',
+    json: '뮤리가 보낸 파일(JSON) 형식이 맞지 않아요.',
+    validation: '보내기 전에 확인할 것이 있어요.',
+    config: '설정이 비어 있어요.',
+    duplicate: '이미 진행 중인 작업이 있어요.',
+    image: '받은 파일이 이미지가 아니에요.',
+    storage: '브라우저 저장 공간이 부족해요.',
+    unknown: '알 수 없는 오류가 났어요.'
+  };
+  class MuriError extends Error {
+    constructor(kind, message, detail) { super(message || ERR_TEXT[kind] || ERR_TEXT.unknown); this.kind = kind; this.detail = detail || ''; }
+  }
+  const kindLabel = k => ({ auth: '인증 만료', permission: '권한 부족', not_found: '폴더 없음', network: '네트워크 오류', json: 'JSON 형식 오류', validation: '입력 확인', config: '설정 필요', duplicate: '중복 제출', image: '이미지 아님', storage: '저장 공간', unknown: '기타' }[k] || '기타');
+
+  /* ---------- 작은 도구 ---------- */
+  const pad = (n, w = 2) => String(n).padStart(w, '0');
+  function stamp(d) { return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`; }
+  function slug(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'project'; }
+  function randHex(n) {
+    const b = new Uint8Array(Math.ceil(n / 2));
+    (globalThis.crypto && crypto.getRandomValues) ? crypto.getRandomValues(b) : b.forEach((_, i) => b[i] = Math.floor(Math.random() * 256));
+    return [...b].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, n);
+  }
+  function makeJobId(projectId, now, used, rand) {
+    const r = rand || randHex;
+    for (let i = 0; i < 20; i++) {
+      const id = `${stamp(now || new Date())}-${slug(projectId)}-character-images-${r(6)}`;
+      if (!used || !used.has(id)) return id;
+    }
+    throw new MuriError('unknown', '작업 번호를 새로 만들지 못했어요.');
+  }
+  async function sha256(text) {
+    const data = new TextEncoder().encode(String(text));
+    const h = await crypto.subtle.digest('SHA-256', data);
+    return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join('');
+  }
+  const SAFE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.png$/;
+  const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+  const isSafeFile = n => typeof n === 'string' && SAFE_FILE.test(n) && !n.includes('..');
+
+  /* ---------- 검증 ---------- */
+  function validateCharacters(chars) {
+    const errors = [];
+    if (!Array.isArray(chars) || !chars.length) { errors.push('캐릭터가 하나도 없어요. 보낼 캐릭터를 1개 이상 체크해 주세요.'); return errors; }
+    const ids = new Set(), files = new Set();
+    chars.forEach((c, i) => {
+      const label = c && c.name ? `"${c.name}"` : `${i + 1}번째 캐릭터`;
+      if (!c || !c.character_id || !SAFE_ID.test(c.character_id)) errors.push(`${label}의 캐릭터 번호(character_id)가 비어 있거나 쓸 수 없는 글자가 있어요.`);
+      else if (ids.has(c.character_id)) errors.push(`캐릭터 번호 ${c.character_id} 가 겹쳐요.`);
+      else ids.add(c.character_id);
+      if (!c || !String(c.image_prompt || '').trim()) errors.push(`${label}의 이미지 프롬프트가 비어 있어요.`);
+      if (!c || !isSafeFile(c.output_filename)) errors.push(`${label}의 저장 파일 이름(${c && c.output_filename})이 안전하지 않아요.`);
+      else if (files.has(c.output_filename.toLowerCase())) errors.push(`저장 파일 이름 ${c.output_filename} 이 겹쳐요.`);
+      else files.add(c.output_filename.toLowerCase());
+    });
+    return errors;
+  }
+
+  /* ---------- job.json ---------- */
+  function buildJob(jobId, projectId, chars) {
+    return {
+      job_id: jobId,
+      type: JOB_TYPE,
+      status: 'pending',
+      project_id: projectId,
+      input: {
+        characters: chars.map(c => ({ character_id: c.character_id, name: c.name, image_prompt: c.image_prompt, output_filename: c.output_filename }))
+      },
+      constraints: {
+        provider: 'gemini',
+        images_per_character: 1,
+        preserve_prompt_text: true,
+        max_regenerations: 0,
+        approval_required: ['regeneration', 'prompt_rewrite', 'upload', 'publish', 'delete', 'payment']
+      },
+      output: { destination: `MuriJobs/outbox/${jobId}/`, result_file: 'result.json' }
+    };
+  }
+
+  /* ---------- 이미지 확인 (파일 첫 바이트) ---------- */
+  function imageType(bytes) {
+    const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+    if (b.length < 12) return null;
+    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) return 'image/png';
+    if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'image/jpeg';
+    if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
+    if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return 'image/gif';
+    return null;
+  }
+
+  /* ---------- 로컬 기록 (브라우저 localStorage 등 getItem/setItem 이 있는 저장소) ---------- */
+  class JobStore {
+    constructor(storage, key) { this.s = storage; this.key = key || 'promptHelper.muriJobs'; }
+    _read() { try { return JSON.parse(this.s.getItem(this.key) || '{"jobs":{},"used":[]}'); } catch (e) { return { jobs: {}, used: [] }; } }
+    _write(d) { this.s.setItem(this.key, JSON.stringify(d)); }
+    all() { return Object.values(this._read().jobs).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))); }
+    get(id) { return this._read().jobs[id] || null; }
+    put(job) { const d = this._read(); d.jobs[job.job_id] = job; if (!d.used.includes(job.job_id)) d.used.push(job.job_id); this._write(d); return job; }
+    patch(id, p) { const d = this._read(); const j = d.jobs[id]; if (!j) return null; Object.assign(j, p); this._write(d); return j; }
+    usedIds() { return new Set(this._read().used); }
+    activeFor(projectId) { return this.all().find(j => j.project_id === projectId && isActive(j)) || null; }
+    activeAll() { return this.all().filter(isActive); }
+  }
+
+  /* ---------- Google Drive (REST v3, fetch) ---------- */
+  const API = 'https://www.googleapis.com/drive/v3';
+  const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
+  const qStr = s => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  class DriveClient {
+    /* getToken: () => 접근 토큰 문자열 (없으면 빈 문자열). fetchImpl: 테스트용 */
+    constructor(getToken, fetchImpl) { this.getToken = getToken; this.fetch = fetchImpl || ((...a) => fetch(...a)); }
+    async _req(method, url, { body, headers, as } = {}) {
+      const token = this.getToken();
+      if (!token) throw new MuriError('auth');
+      let res;
+      try { res = await this.fetch(url, { method, body, headers: Object.assign({ Authorization: 'Bearer ' + token }, headers || {}) }); }
+      catch (e) { throw new MuriError('network', null, String(e && e.message || e)); }
+      if (!res.ok) {
+        let t = ''; try { t = await res.text(); } catch (e) {}
+        const reason = (t.match(/"reason"\s*:\s*"([^"]+)"/) || [])[1] || '';
+        if (res.status === 401) throw new MuriError('auth', null, `401 ${reason}`);
+        if (res.status === 404) throw new MuriError('not_found', null, `404 ${reason}`);
+        if (res.status === 429 || res.status >= 500 || /rateLimit|backendError/i.test(reason)) throw new MuriError('network', null, `${res.status} ${reason}`);
+        if (res.status === 403) throw new MuriError('permission', null, `403 ${reason}`);
+        throw new MuriError('unknown', null, `${res.status} ${reason}`);
+      }
+      if (as === 'bytes') return new Uint8Array(await res.arrayBuffer());
+      if (as === 'text') return await res.text();
+      const text = await res.text();
+      try { return text ? JSON.parse(text) : {}; } catch (e) { throw new MuriError('json', 'Google Drive 응답을 읽지 못했어요.'); }
+    }
+    async getFile(id) {
+      return this._req('GET', `${API}/files/${encodeURIComponent(id)}?fields=id,name,mimeType,trashed,capabilities(canAddChildren)&supportsAllDrives=true`);
+    }
+    /* 폴더 안 목록 (휴지통 제외, 여러 쪽 모두) */
+    async list(parentId, { name, folder } = {}) {
+      let q = `'${qStr(parentId)}' in parents and trashed=false`;
+      if (name != null) q += ` and name='${qStr(name)}'`;
+      if (folder === true) q += ` and mimeType='${FOLDER_MIME}'`;
+      if (folder === false) q += ` and mimeType!='${FOLDER_MIME}'`;
+      const out = []; let pageToken = '';
+      for (let page = 0; page < 50; page++) {
+        const p = new URLSearchParams({ q, pageSize: '100', fields: 'nextPageToken,files(id,name,mimeType,size,modifiedTime)', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
+        if (pageToken) p.set('pageToken', pageToken);
+        const r = await this._req('GET', `${API}/files?${p}`);
+        out.push(...(r.files || []));
+        pageToken = r.nextPageToken || '';
+        if (!pageToken) break;
+      }
+      return out;
+    }
+    async createFolder(name, parentId) {
+      return this._req('POST', `${API}/files?supportsAllDrives=true&fields=id,name`, { body: JSON.stringify({ name, mimeType: FOLDER_MIME, parents: [parentId] }), headers: { 'Content-Type': 'application/json' } });
+    }
+    async uploadText(name, parentId, text, mimeType) {
+      const boundary = 'muri' + randHex(16);
+      const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [parentId], mimeType: mimeType || 'application/json' })}\r\n--${boundary}\r\nContent-Type: ${mimeType || 'application/json'}; charset=UTF-8\r\n\r\n${text}\r\n--${boundary}--`;
+      return this._req('POST', `${UPLOAD}/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,size`, { body, headers: { 'Content-Type': `multipart/related; boundary=${boundary}` } });
+    }
+    async rename(id, name) {
+      return this._req('PATCH', `${API}/files/${encodeURIComponent(id)}?supportsAllDrives=true&fields=id,name`, { body: JSON.stringify({ name }), headers: { 'Content-Type': 'application/json' } });
+    }
+    async readText(id) { return this._req('GET', `${API}/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`, { as: 'text' }); }
+    async readBytes(id) { return this._req('GET', `${API}/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`, { as: 'bytes' }); }
+  }
+
+  /* ---------- 작업 보내기·결과 확인 ---------- */
+  class MuriJobs {
+    /* opts: { drive, store, settings: () => 설정, now: () => Date, log: (job_id, 단계, 내용) => void,
+               onImage: async (job, character, bytes, mime) => 저장 경로(문자열) | throw,
+               onChange: job => void, setTimer, clearTimer } */
+    constructor(opts) {
+      this.o = opts; this.timers = {}; this.fails = {};
+      this.now = opts.now || (() => new Date());
+      this.setTimer = opts.setTimer || ((fn, ms) => setTimeout(fn, ms));
+      this.clearTimer = opts.clearTimer || (t => clearTimeout(t));
+    }
+    get cfg() { return Object.assign({}, DEFAULTS, this.o.settings ? this.o.settings() : {}); }
+    _log(jobId, step, msg) { try { this.o.log && this.o.log(jobId, step, msg); } catch (e) {} }
+    _set(id, patch) { const j = this.o.store.patch(id, patch); if (j && this.o.onChange) { try { this.o.onChange(j); } catch (e) {} } return j; }
+
+    /* 1~8: 보내기. force=true 일 때만 진행 중 작업이 있어도 새 작업을 만든다 */
+    async submit(projectId, characters, { force } = {}) {
+      const cfg = this.cfg;
+      const running = this.o.store.activeFor(projectId);
+      if (running && !force) { const e = new MuriError('duplicate', `이미 진행 중인 작업이 있어요 (${running.job_id}). 끝날 때까지 기다리거나 "새 작업으로 보내기"를 눌러 주세요.`); e.job = running; throw e; }
+      const errors = validateCharacters(characters);
+      if (errors.length) throw new MuriError('validation', errors.join('\n'));
+      if (!cfg.inboxFolderId || !cfg.outboxFolderId) throw new MuriError('config', '설정에서 inbox·outbox 폴더 ID를 먼저 넣어 주세요.');
+      const jobId = makeJobId(projectId, this.now(), this.o.store.usedIds());
+      const hashes = {};
+      for (const c of characters) hashes[c.character_id] = await sha256(c.image_prompt);
+      if (running && force) { this._set(running.job_id, { cancelled: true, note: `새 작업(${jobId})을 보내서 이 작업은 이 화면에서 더 기다리지 않아요.` }); this.stop(running.job_id); }
+      const job = {
+        job_id: jobId, type: JOB_TYPE, project_id: projectId, created_at: this.now().toISOString(), submitted_at: null,
+        phase: 'preparing', characters: characters.map(c => ({ character_id: c.character_id, name: c.name, output_filename: c.output_filename, local_id: c.local_id || null, prompt_hash: hashes[c.character_id] })),
+        prompt_hashes: hashes, results: {}, note: '', error: null, result_status: null, summary: '', checks: 0, last_checked_at: null, overdue: false, cancelled: false
+      };
+      this.o.store.put(job);
+      this._log(jobId, '준비', `캐릭터 ${characters.length}개 · ${characters.map(c => `${c.character_id}#${hashes[c.character_id].slice(0, 12)}`).join(', ')}`);
+      if (cfg.logPrompts) characters.forEach(c => this._log(jobId, '프롬프트', `${c.character_id}: ${c.image_prompt}`));
+      const drive = this.o.drive;
+      try {
+        const exists = await drive.list(cfg.inboxFolderId, { name: jobId, folder: true });
+        if (exists.length) throw new MuriError('duplicate', `inbox 에 같은 이름(${jobId})의 폴더가 이미 있어요.`);
+        const folder = await drive.createFolder(jobId, cfg.inboxFolderId);
+        this._set(jobId, { inbox_folder_id: folder.id });
+        this._log(jobId, '작업 폴더', `inbox/${jobId} 만듦`);
+        const text = JSON.stringify(buildJob(jobId, projectId, characters), null, 2);
+        const up = await drive.uploadText('job.json.uploading', folder.id, text, 'application/json');
+        this._log(jobId, '업로드', 'job.json.uploading 올림');
+        await drive.rename(up.id, 'job.json');
+        // 이름이 정말 job.json 으로 바뀌었는지 다시 확인한 뒤에만 '보냄'
+        const files = await drive.list(folder.id, { folder: false });
+        const ok = files.some(f => f.name === 'job.json') && !files.some(f => f.name === 'job.json.uploading');
+        if (!ok) throw new MuriError('unknown', 'job.json 이름 바꾸기를 확인하지 못했어요.');
+        this._log(jobId, '제출 완료', 'job.json.uploading → job.json');
+        const done = this._set(jobId, { phase: 'waiting_muri', submitted_at: this.now().toISOString(), job_file_id: up.id });
+        this.schedule(jobId, cfg.pollSec * 1000);
+        return done;
+      } catch (e) {
+        const err = e instanceof MuriError ? e : new MuriError('unknown', null, String(e && e.message || e));
+        this._log(jobId, '보내기 실패', `${err.kind} ${err.detail || ''}`);
+        this._set(jobId, { phase: 'submit_failed', error: { kind: err.kind, message: err.message } });
+        throw err;
+      }
+    }
+
+    /* 결과를 한 번 확인 (자동 재제출은 어떤 경우에도 하지 않음) */
+    async check(jobId) {
+      const cfg = this.cfg;
+      let job = this.o.store.get(jobId);
+      if (!job || !isActive(job)) return job;
+      const drive = this.o.drive;
+      job = this._set(jobId, { checks: (job.checks || 0) + 1, last_checked_at: this.now().toISOString() });
+      let folderId = job.outbox_folder_id;
+      if (!folderId) {
+        const f = await drive.list(cfg.outboxFolderId, { name: jobId, folder: true });
+        if (!f.length) { this._set(jobId, { phase: 'waiting_muri', error: null }); return this.o.store.get(jobId); }
+        folderId = f[0].id;
+        this._log(jobId, '결과 폴더', `outbox/${jobId} 생김`);
+        this._set(jobId, { outbox_folder_id: folderId, phase: 'generating', error: null });
+      }
+      const files = await drive.list(folderId, { folder: false });
+      const byName = {}; files.forEach(f => { if (!byName[f.name]) byName[f.name] = f; });
+      if (byName['status.json']) {
+        try {
+          const st = JSON.parse(await drive.readText(byName['status.json'].id));
+          const n = [st.status, st.message || st.summary || st.progress].filter(Boolean).map(String).join(' · ');
+          this._set(jobId, { muri_status: n.slice(0, 300) });
+        } catch (e) { /* status.json 은 참고용. 읽기 실패해도 실패로 보지 않음 */ }
+      }
+      if (!byName['result.json']) { this._set(jobId, { phase: 'generating', error: null }); return this.o.store.get(jobId); }
+      let result;
+      try { result = JSON.parse(await drive.readText(byName['result.json'].id)); }
+      catch (e) {
+        if (e instanceof MuriError && e.kind !== 'json') throw e;
+        // 막 올라가는 중일 수 있으니 3번까지는 기다림
+        const n = (job.json_errors || 0) + 1;
+        this._log(jobId, 'result.json', `JSON 형식 오류 (${n}번째)`);
+        if (n < 3) { this._set(jobId, { json_errors: n, error: { kind: 'json', message: 'result.json 을 읽지 못했어요. 조금 뒤 다시 확인해요.' } }); return this.o.store.get(jobId); }
+        return this._set(jobId, { json_errors: n, phase: 'failed', error: { kind: 'json', message: ERR_TEXT.json + ' (result.json)' } });
+      }
+      if (!result || typeof result !== 'object' || result.job_id !== job.job_id || result.type !== job.type) {
+        this._log(jobId, 'result.json', '작업 번호/종류가 맞지 않음');
+        return this._set(jobId, { phase: 'failed', error: { kind: 'json', message: `result.json 의 작업 번호나 종류가 보낸 작업과 달라요 (받은 것: ${result && result.job_id} / ${result && result.type}).` } });
+      }
+      const status = result.status;
+      const list = Array.isArray(result.results) ? result.results : [];
+      const results = {};
+      list.forEach(r => { if (r && r.character_id) results[r.character_id] = { name: r.name || '', status: r.status || '', image_file: r.image_file || '', error: r.error || null }; });
+      this._set(jobId, { result_status: status, summary: String(result.summary || ''), next_action: result.next_action || '', results, error: null });
+      this._log(jobId, 'result.json', `status=${status}`);
+      if (status === 'needs_approval' || status === 'failed') {
+        return this._set(jobId, { phase: status });
+      }
+      if (status !== 'done' && status !== 'partial_failed') {
+        if (status === 'running' || status === 'pending') return this._set(jobId, { phase: 'generating' });
+        return this._set(jobId, { phase: 'failed', error: { kind: 'json', message: `result.json 의 상태값(${status})을 알 수 없어요.` } });
+      }
+      return this._download(jobId, byName);
+    }
+
+    /* status 가 done 인 캐릭터만 내려받아 연결 */
+    async _download(jobId, byName) {
+      let job = this._set(jobId, { phase: 'downloading' });
+      const results = Object.assign({}, job.results);
+      const known = new Set(job.characters.map(c => c.character_id));
+      for (const c of job.characters) {
+        const r = results[c.character_id];
+        if (!r) { results[c.character_id] = { status: 'missing', error: '뮤리 결과에 이 캐릭터가 없어요.' }; continue; }
+        if (r.status !== 'done') continue;
+        if (r.saved_path) continue;          // 이미 받음
+        try {
+          if (!isSafeFile(r.image_file) && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.(png|jpe?g|webp)$/i.test(r.image_file || '')) throw new MuriError('json', `이미지 파일 이름(${r.image_file})이 안전하지 않아요.`);
+          const f = byName[r.image_file];
+          if (!f) throw new MuriError('not_found', `outbox 에 ${r.image_file} 파일이 없어요.`);
+          const bytes = await this.o.drive.readBytes(f.id);
+          if (!bytes || !bytes.length) throw new MuriError('image', `${r.image_file} 파일이 비어 있어요.`);
+          const mime = imageType(bytes);
+          if (!mime) throw new MuriError('image', `${r.image_file} 은(는) 이미지 파일이 아니에요.`);
+          const saved = await this.o.onImage(job, c, bytes, mime);
+          r.saved_path = saved; r.saved_at = this.now().toISOString(); r.download_error = null;
+          this._log(jobId, '이미지 받음', `${c.character_id} ${bytes.length}바이트`);
+        } catch (e) {
+          if (e instanceof MuriError && (e.kind === 'auth' || e.kind === 'network')) { this._set(jobId, { results, phase: 'downloading' }); throw e; }
+          r.download_error = (e && e.message) || String(e);
+          this._log(jobId, '이미지 실패', `${c.character_id} ${e && e.kind || ''}`);
+        }
+      }
+      Object.keys(results).forEach(id => { if (!known.has(id)) results[id].unknown = true; });
+      const allOk = job.characters.every(c => results[c.character_id] && results[c.character_id].status === 'done' && results[c.character_id].saved_path);
+      const phase = allOk && job.result_status === 'done' ? 'done' : 'partial_failed';
+      this._log(jobId, '끝', phase);
+      return this._set(jobId, { results, phase, finished_at: this.now().toISOString() });
+    }
+
+    /* 받기 실패한 이미지만 같은 작업에서 다시 받기 (재제출 아님) */
+    async retryDownloads(jobId) {
+      const job = this.o.store.get(jobId); if (!job || !job.outbox_folder_id) return job;
+      const files = await this.o.drive.list(job.outbox_folder_id, { folder: false });
+      const byName = {}; files.forEach(f => { if (!byName[f.name]) byName[f.name] = f; });
+      return this._download(jobId, byName);
+    }
+
+    /* ---------- 자동 확인 (백오프·제한 시간) ---------- */
+    schedule(jobId, ms) {
+      this.stop(jobId);
+      this._set(jobId, { next_check_at: new Date(this.now().getTime() + ms).toISOString() });
+      this.timers[jobId] = this.setTimer(() => this.tick(jobId), ms);
+    }
+    stop(jobId) { if (this.timers[jobId]) { this.clearTimer(this.timers[jobId]); delete this.timers[jobId]; } }
+    nextDelay(jobId) {
+      const base = Math.min(30, Math.max(15, Number(this.cfg.pollSec) || 20)) * 1000;
+      const f = this.fails[jobId] || 0;
+      return f ? Math.min(base * Math.pow(1.6, f), 5 * 60 * 1000) : base;
+    }
+    async tick(jobId) {
+      delete this.timers[jobId];
+      const job = this.o.store.get(jobId);
+      if (!isActive(job)) return job;
+      const cfg = this.cfg;
+      if (job.submitted_at && !job.overdue) {
+        const limit = (job.timeout_until ? new Date(job.timeout_until) : new Date(new Date(job.submitted_at).getTime() + (Number(cfg.timeoutMin) || 30) * 60000));
+        if (this.now() > limit) {
+          this._log(jobId, '제한 시간', '오래 걸려서 자동 확인을 멈춤 (재제출 안 함)');
+          return this._set(jobId, { overdue: true, next_check_at: null });
+        }
+      }
+      if (job.overdue) return job;
+      try {
+        const j = await this.check(jobId);
+        this.fails[jobId] = 0;
+        if (isActive(j)) this.schedule(jobId, this.nextDelay(jobId));
+        return this.o.store.get(jobId);
+      } catch (e) {
+        const err = e instanceof MuriError ? e : new MuriError('unknown', null, String(e && e.message || e));
+        this._log(jobId, '확인 오류', `${err.kind} ${err.detail || ''}`);
+        this._set(jobId, { error: { kind: err.kind, message: err.message } });
+        if (err.kind === 'auth') { this._set(jobId, { next_check_at: null, paused: 'auth' }); return this.o.store.get(jobId); }   // 다시 로그인하면 이어서
+        this.fails[jobId] = (this.fails[jobId] || 0) + 1;
+        this.schedule(jobId, this.nextDelay(jobId));
+        return this.o.store.get(jobId);
+      }
+    }
+    /* 화면을 다시 열었을 때: 저장된 진행 중 작업을 모두 이어서 확인 */
+    resumeAll() {
+      const list = this.o.store.activeAll().filter(j => j.submitted_at && !j.overdue);
+      list.forEach(j => { this._set(j.job_id, { paused: null }); this.schedule(j.job_id, 1000); });
+      return list.map(j => j.job_id);
+    }
+    /* 오래 걸릴 때 '계속 기다리기' */
+    keepWaiting(jobId) {
+      const until = new Date(this.now().getTime() + (Number(this.cfg.timeoutMin) || 30) * 60000).toISOString();
+      this._set(jobId, { overdue: false, timeout_until: until, paused: null });
+      this.schedule(jobId, 500);
+    }
+    /* 이 화면에서만 기다리기 취소 (뮤리 쪽 작업은 멈추지 않음) */
+    cancelLocal(jobId) {
+      this.stop(jobId);
+      return this._set(jobId, { cancelled: true, phase: 'cancelled', next_check_at: null, note: '이 화면에서만 기다리기를 멈췄어요. 뮤리가 이미 시작한 작업은 계속될 수 있어요.' });
+    }
+    /* 취소했던 작업을 다시 확인하기 */
+    resumeLocal(jobId) {
+      const job = this.o.store.get(jobId); if (!job) return null;
+      this._set(jobId, { cancelled: false, phase: job.outbox_folder_id ? 'generating' : 'waiting_muri', overdue: false, timeout_until: new Date(this.now().getTime() + (Number(this.cfg.timeoutMin) || 30) * 60000).toISOString(), note: '' });
+      this.schedule(jobId, 500);
+      return this.o.store.get(jobId);
+    }
+  }
+
+  return { JOB_TYPE, DEFAULTS, PHASES, ACTIVE, ERR_TEXT, MuriError, kindLabel, isActive, makeJobId, sha256, validateCharacters, buildJob, imageType, isSafeFile, JobStore, DriveClient, MuriJobs };
+})();
+/* MURI-CORE-END */
+
+/* =========================================================
+   뮤리 작업 큐 화면 (위의 MuriCore 를 화면·Google 로그인과 연결)
+   - Google 로그인: Google Identity Services 토큰 방식 (클라이언트 ID 만 씀, 시크릿 없음)
+   - 접근 토큰은 이 브라우저 저장소에만 (최대 1시간, 만료되면 다시 연결)
+   ========================================================= */
+const MURI_SET = 'promptHelper.muriSettings', MURI_TOKEN = 'promptHelper.driveToken', MURI_LOG = 'promptHelper.muriLog';
+let muriSettings = {};
+try { muriSettings = JSON.parse(localStorage.getItem(MURI_SET) || '{}'); } catch (e) {}
+const muriCfg = () => Object.assign({}, MuriCore.DEFAULTS, muriSettings);
+function driveToken() {
+  try {
+    const t = JSON.parse(localStorage.getItem(MURI_TOKEN) || 'null');
+    if (t && t.access_token && t.expires_at > Date.now() + 30000) return t.access_token;
+  } catch (e) {}
+  return '';
+}
+const driveTokenInfo = () => { try { return JSON.parse(localStorage.getItem(MURI_TOKEN) || 'null'); } catch (e) { return null; } };
+function muriLog(jobId, step, msg) {
+  const line = `${new Date().toLocaleString('ko-KR')} [${jobId || '-'}] ${step}: ${msg || ''}`;
+  try {
+    const arr = JSON.parse(localStorage.getItem(MURI_LOG) || '[]'); arr.push(line);
+    localStorage.setItem(MURI_LOG, JSON.stringify(arr.slice(-200)));
+  } catch (e) {}
+  console.info('[뮤리]', line);
+  if ($('muriLogBox') && $('muriLogBox').open) renderMuriLog();
+}
+function renderMuriLog() { try { $('muriLog').textContent = JSON.parse(localStorage.getItem(MURI_LOG) || '[]').slice().reverse().join('\n') || '(아직 기록 없음)'; } catch (e) {} }
+
+/* 캐릭터마다 고정 번호 character-01, -02 … (다시 만들어도 남은 캐릭터 번호는 그대로) */
+function ensureCharIds() {
+  let seq = studio.charSeq || 0;
+  studio.chars.forEach(c => { const m = /^character-(\d+)$/.exec(c.character_id || ''); if (m) seq = Math.max(seq, +m[1]); });
+  studio.chars.forEach(c => { if (!c.character_id) c.character_id = `character-${String(++seq).padStart(2, '0')}`; });
+  studio.charSeq = seq;
+}
+function muriProjectId() {
+  if (!studio.projectId) { studio.projectId = 'project-' + Math.random().toString(16).slice(2, 8); save(); }
+  return studio.projectId;
+}
+function muriCharacters() {
+  ensureCharIds();
+  return chosenChars().map(c => ({ character_id: c.character_id, name: c.name, image_prompt: charAppPrompt(c), output_filename: `${c.character_id}.png`, local_id: c.id }));
+}
+
+/* 받은 이미지를 실제로 그릴 수 있는지 확인 → 줄여서 기존 캐릭터 이미지 저장소에 넣기 */
+function decodeCheck(blob) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob); const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); img.width && img.height ? resolve() : reject(new MuriCore.MuriError('image', '이미지를 열 수 없어요.')); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new MuriCore.MuriError('image', '받은 파일을 이미지로 열 수 없어요.')); };
+    img.src = url;
+  });
+}
+async function muriOnImage(job, ch, bytes, mime) {
+  const c = studio.chars.find(x => x.id === ch.local_id) || studio.chars.find(x => x.character_id === ch.character_id);
+  if (!c) throw new Error(`이 캐릭터(${ch.character_id} ${ch.name || ''})가 지금 캐릭터 목록에 없어요.`);
+  const blob = new Blob([bytes], { type: mime });
+  await decodeCheck(blob);
+  const prev = charImgs[c.id];
+  charImgs[c.id] = await fileToSmallDataUrl(blob);
+  if (!saveImgs()) { if (prev) charImgs[c.id] = prev; else delete charImgs[c.id]; throw new MuriCore.MuriError('storage', '브라우저 저장 공간이 부족해서 이미지를 넣지 못했어요. 다른 캐릭터 이미지를 빼고 "이미지 다시 받기"를 눌러 주세요.'); }
+  const path = `assets/characters/${ch.character_id}.png`;
+  c.muriImage = { path, job_id: job.job_id, completed_at: new Date().toISOString(), source_file: ch.output_filename };
+  c.keep = true;
+  save(); renderChars(); renderRefs();
+  return path;
+}
+
+const muriStore = new MuriCore.JobStore(localStorage);
+const muri = new MuriCore.MuriJobs({
+  drive: new MuriCore.DriveClient(driveToken),
+  store: muriStore,
+  settings: muriCfg,
+  log: (id, step, msg) => muriLog(id, step, msg),
+  onImage: muriOnImage,
+  onChange: () => renderMuri()
+});
+
+/* ---------- Google 로그인 (Google Identity Services) ---------- */
+let gisLoading = null, tokenClient = null, tokenClientKey = '';
+function loadGis() {
+  if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+  if (gisLoading) return gisLoading;
+  gisLoading = new Promise((resolve, reject) => {
+    const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+    s.onload = () => resolve(); s.onerror = () => { gisLoading = null; reject(new Error('구글 로그인 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.')); };
+    document.head.appendChild(s);
+  });
+  return gisLoading;
+}
+function getTokenClient() {
+  const cfg = muriCfg();
+  const key = cfg.clientId + '|' + cfg.scope;
+  if (tokenClient && tokenClientKey === key) return tokenClient;
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: cfg.clientId, scope: cfg.scope,
+    callback: r => {
+      if (r && r.access_token) {
+        const granted = r.scope || cfg.scope;
+        localStorage.setItem(MURI_TOKEN, JSON.stringify({ access_token: r.access_token, expires_at: Date.now() + (Number(r.expires_in) || 3600) * 1000, scope: granted }));
+        muriLog('', 'Drive 연결', `성공 (권한: ${granted.replace(/https:\/\/www\.googleapis\.com\/auth\//g, '')})`);
+        stMsg('muriMsg', '✓ Google Drive 에 연결했어요.' + (/auth\/drive(\s|$)/.test(granted) ? '' : '\n⚠️ 좁은 권한(drive.file)만 받았어요. 뮤리가 만든 결과 파일을 못 읽을 수 있어요.'));
+        const ids = muri.resumeAll(); if (ids.length) muriLog('', '이어서 확인', ids.join(', '));
+      } else {
+        stMsg('muriMsg', '⚠️ Google Drive 연결이 취소됐거나 실패했어요. ' + (r && (r.error_description || r.error) || ''));
+      }
+      renderMuri();
+    },
+    error_callback: e => { stMsg('muriMsg', '⚠️ 로그인 창을 열지 못했어요 (' + (e && e.type || '') + '). 팝업 차단을 꺼 주세요.'); }
+  });
+  tokenClientKey = key;
+  return tokenClient;
+}
+function muriLogin() {
+  const cfg = muriCfg();
+  if (!cfg.clientId) { $('muriSetBox').open = true; stMsg('muriMsg', '먼저 아래 "⚙️ 설정"에 OAuth 클라이언트 ID 를 넣고 저장해 주세요.'); return; }
+  if (!(window.google && google.accounts && google.accounts.oauth2)) {
+    stMsg('muriMsg', '구글 로그인 도구를 불러오는 중이에요. 잠시 뒤 "Google Drive 연결"을 한 번 더 눌러 주세요.');
+    loadGis().then(() => stMsg('muriMsg', '준비됐어요. "Google Drive 연결"을 한 번 더 눌러 주세요.')).catch(e => stMsg('muriMsg', '⚠️ ' + e.message));
+    return;
+  }
+  getTokenClient().requestAccessToken({ prompt: driveTokenInfo() ? '' : 'consent' });   // 팝업은 버튼을 누른 순간에 열어야 아이패드에서 막히지 않음
+}
+function muriLogout() {
+  const t = driveTokenInfo();
+  localStorage.removeItem(MURI_TOKEN);
+  if (t && t.access_token && window.google && google.accounts && google.accounts.oauth2) { try { google.accounts.oauth2.revoke(t.access_token, () => {}); } catch (e) {} }
+  muriLog('', 'Drive 연결 끊음', '');
+  stMsg('muriMsg', 'Drive 연결을 끊었어요. 진행 중인 작업 기록은 남아 있어요.');
+  renderMuri();
+}
+
+/* ---------- 보내기 ---------- */
+let muriForceArm = 0;
+async function muriSend(force) {
+  const chars = muriCharacters();
+  if (!driveToken()) { stMsg('muriMsg', '먼저 "🔐 Google Drive 연결"을 눌러 주세요.'); return; }
+  const btn = force ? $('muriForce') : $('muriSend');
+  if (btn) btn.disabled = true;
+  stMsg('muriMsg', `제출 준비 중… (캐릭터 ${chars.length}개)`);
+  try {
+    const job = await muri.submit(muriProjectId(), chars, { force: !!force });
+    stMsg('muriMsg', `✓ 보냈어요. 작업 번호: ${job.job_id}\n뮤리가 5분 안에 가져가요. 화면을 닫아도 괜찮아요.`);
+  } catch (e) {
+    const k = e && e.kind;
+    stMsg('muriMsg', `⚠️ [${MuriCore.kindLabel(k)}] ${e && e.message || e}${e && e.detail ? `\n(자세히: ${e.detail})` : ''}`);
+  }
+  renderMuri();
+}
+
+/* ---------- 화면 ---------- */
+const STAGE_ORDER = ['preparing', 'waiting_muri', 'generating', 'downloading', 'done'];
+const fmtTime = iso => iso ? new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '-';
+function fmtDur(ms) { ms = Math.max(0, ms); const m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60; return m ? `${m}분 ${s}초` : `${s}초`; }
+function stageBar(job) {
+  const box = el('div', 'mstages');
+  const end = { partial_failed: ['일부 실패', 'warnst'], needs_approval: ['승인 필요', 'warnst'], failed: ['실패', 'bad'], submit_failed: ['보내기 실패', 'bad'], cancelled: ['기다리기 취소됨', 'warnst'] }[job.phase];
+  const reached = end ? (job.result_status ? 4 : job.outbox_folder_id ? 2 : job.submitted_at ? 1 : 0) : STAGE_ORDER.indexOf(job.phase);
+  STAGE_ORDER.forEach((p, i) => {
+    if (end && p === 'done') return;
+    box.appendChild(el('span', 'mstage' + (i < reached ? ' past' : i === reached && !end ? ' now' : ''), MuriCore.PHASES[p]));
+  });
+  if (end) box.appendChild(el('span', 'mstage ' + end[1], end[0]));
+  return box;
+}
+function phaseHint(job) {
+  const since = job.submitted_at ? Date.now() - new Date(job.submitted_at).getTime() : 0;
+  switch (job.phase) {
+    case 'preparing': return '작업 파일을 Google Drive 에 올리는 중이에요.';
+    case 'waiting_muri': return `뮤리가 아직 이 작업을 가져가지 않았어요 (보낸 지 ${fmtDur(since)}). 뮤리는 5분마다 확인하니 조금만 기다려 주세요.`;
+    case 'generating': return `뮤리가 작업을 시작했어요. 제미나이에서 이미지를 만드는 중이에요 (보낸 지 ${fmtDur(since)}).` + (job.muri_status ? `\n뮤리 상태: ${job.muri_status}` : '');
+    case 'downloading': return '뮤리가 보낸 이미지를 받는 중이에요.';
+    case 'done': return '✓ 모든 캐릭터 이미지를 받아서 캐릭터 카드에 넣었어요. 이제 스토리 단계로 넘어가면 돼요.';
+    case 'partial_failed': return '일부 캐릭터는 이미지를 못 받았어요. 받은 이미지는 넣어 두었어요. 아래에서 실패한 캐릭터와 이유를 확인하세요. 자동으로 다시 보내지 않아요.';
+    case 'needs_approval': return '뮤리가 내 결정을 기다리고 있어요 (예: 다시 만들기, 프롬프트 수정, 제미나이 로그인). 자동으로 다시 보내지 않아요.';
+    case 'failed': return '작업이 실패했어요. 자동으로 다시 보내지 않아요. 원하면 새 작업으로 다시 보낼 수 있어요.';
+    case 'submit_failed': return '작업을 보내지 못했어요. 이유를 확인한 뒤 다시 보내 주세요.';
+    case 'cancelled': return job.note || '이 화면에서만 기다리기를 멈췄어요.';
+  }
+  return '';
+}
+function renderJobCard(job, full) {
+  const card = el('div', 'mjob');
+  card.appendChild(el('div', 'mid', `작업 번호 ${job.job_id}`));
+  card.appendChild(stageBar(job));
+  card.appendChild(el('div', 'info', phaseHint(job)));
+  if (job.result_status && job.summary) card.appendChild(el('div', 'cmeta', `뮤리 요약: ${job.summary}`));
+  if (job.error) {
+    let t = `[${MuriCore.kindLabel(job.error.kind)}] ${job.error.message}`;
+    if (job.error.kind === 'network' && MuriCore.isActive(job)) t += '\n조금 뒤 자동으로 다시 확인해요.';
+    card.appendChild(el('div', 'merr', t));
+  }
+  if (job.overdue && MuriCore.isActive(job)) card.appendChild(el('div', 'merr', `⏳ 생각보다 오래 걸리고 있어요 (${muriCfg().timeoutMin}분 넘음). 자동 확인은 잠시 멈췄어요. 작업은 다시 보내지 않았어요.\n"계속 기다리기"를 누르거나, 나중에 이 화면을 열어 "지금 확인"을 눌러 주세요.`));
+  // 캐릭터별 결과
+  job.characters.forEach(c => {
+    const r = job.results && job.results[c.character_id];
+    const row = el('div', 'mrow');
+    row.appendChild(el('b', null, `${c.name || c.character_id}`));
+    let t = '';
+    if (!r) t = MuriCore.isActive(job) ? '기다리는 중' : '-';
+    else if (r.status === 'done' && r.saved_path) t = `✓ 받음 (${fmtTime(r.saved_at)})`;
+    else if (r.status === 'done' && r.download_error) t = `⚠️ 받기 실패: ${r.download_error}`;
+    else if (r.status === 'done') t = '받는 중';
+    else if (r.status === 'missing') t = `⚠️ ${r.error}`;
+    else t = `⚠️ ${r.status || '실패'}${r.error ? ': ' + (typeof r.error === 'string' ? r.error : JSON.stringify(r.error)) : ''}`;
+    row.appendChild(el('span', null, t));
+    card.appendChild(row);
+  });
+  const meta = [`보낸 시각 ${fmtTime(job.submitted_at || job.created_at)}`];
+  if (job.last_checked_at) meta.push(`마지막 확인 ${fmtTime(job.last_checked_at)}`);
+  if (job.next_check_at && MuriCore.isActive(job) && !job.overdue) meta.push(`다음 확인 ${Math.max(0, Math.round((new Date(job.next_check_at) - Date.now()) / 1000))}초 뒤`);
+  card.appendChild(el('div', 'cmeta', meta.join(' · ')));
+  if (!full) return card;
+  const row = el('div', 'ai-row');
+  const add = (label, fn, cls) => { const b = el('button', 'small' + (cls ? ' ' + cls : ''), label); b.addEventListener('click', fn); row.appendChild(b); return b; };
+  if (MuriCore.isActive(job) && job.submitted_at) {
+    add('🔄 지금 확인', async () => {
+      muri.stop(job.job_id);
+      try { if (job.overdue) { await muri.check(job.job_id); renderMuri(); } else await muri.tick(job.job_id); }
+      catch (e) { stMsg('muriMsg', `⚠️ [${MuriCore.kindLabel(e.kind)}] ${e.message}`); }
+    });
+    if (job.overdue) add('⏳ 계속 기다리기', () => muri.keepWaiting(job.job_id), 'primary');
+    add('기다리기 취소 (이 화면만)', () => { muri.cancelLocal(job.job_id); stMsg('muriMsg', '이 화면에서만 기다리기를 멈췄어요. ⚠️ 뮤리가 이미 시작한 작업은 취소되지 않을 수 있어요. 나중에 "다시 확인하기"로 결과를 받을 수 있어요.'); });
+  }
+  if (job.phase === 'cancelled') add('🔄 다시 확인하기', () => muri.resumeLocal(job.job_id));
+  if (job.phase === 'partial_failed' && Object.values(job.results || {}).some(r => r.status === 'done' && r.download_error)) add('📥 못 받은 이미지 다시 받기', async () => {
+    try { await muri.retryDownloads(job.job_id); } catch (e) { stMsg('muriMsg', `⚠️ [${MuriCore.kindLabel(e.kind)}] ${e.message}`); }
+  });
+  if (['partial_failed', 'needs_approval', 'failed', 'submit_failed'].includes(job.phase)) {
+    const failedIds = job.characters.filter(c => { const r = job.results && job.results[c.character_id]; return !(r && r.saved_path); }).map(c => c.character_id);
+    if (job.phase !== 'submit_failed' && failedIds.length && failedIds.length < job.characters.length) add(`🔁 못 받은 캐릭터 ${failedIds.length}개만 새 작업으로 보내기`, () => muriSendOnly(failedIds));
+    add('🔁 새 작업으로 다시 보내기', () => muriSend(false));
+  }
+  if (row.children.length) card.appendChild(row);
+  if (MuriCore.isActive(job) && job.submitted_at) card.appendChild(el('div', 'note', '※ 취소는 이 화면에서 기다리기만 멈춰요. 뮤리가 이미 시작한 작업은 취소가 보장되지 않아요.'));
+  return card;
+}
+async function muriSendOnly(ids) {
+  const keepBefore = studio.chars.map(c => c.keep);
+  ensureCharIds();
+  studio.chars.forEach(c => { c.keep = ids.includes(c.character_id); });
+  const chars = muriCharacters();
+  studio.chars.forEach((c, i) => { c.keep = keepBefore[i]; });
+  if (!chars.length) { stMsg('muriMsg', '보낼 캐릭터를 찾지 못했어요.'); return; }
+  if (!driveToken()) { stMsg('muriMsg', '먼저 "🔐 Google Drive 연결"을 눌러 주세요.'); return; }
+  try { const job = await muri.submit(muriProjectId(), chars); stMsg('muriMsg', `✓ ${chars.length}개를 새 작업으로 보냈어요. 작업 번호: ${job.job_id}`); }
+  catch (e) { stMsg('muriMsg', `⚠️ [${MuriCore.kindLabel(e.kind)}] ${e.message}`); }
+  renderMuri();
+}
+function renderMuri() {
+  if (!$('muriBox')) return;
+  const tok = driveToken(), info = driveTokenInfo();
+  const conn = $('muriConn');
+  if (tok) { const left = Math.round((info.expires_at - Date.now()) / 60000); conn.textContent = `✓ Google Drive 연결됨 (${left}분 뒤 다시 연결 필요)`; conn.className = 'status ok'; }
+  else if (info) { conn.textContent = '⚠️ Drive 로그인이 만료됐어요. "Google Drive 연결"을 다시 눌러 주세요. 진행 중인 작업은 다시 연결하면 이어서 확인해요.'; conn.className = 'status bad'; }
+  else { conn.textContent = 'Google Drive 연결 안 됨'; conn.className = 'status'; }
+  $('muriLogin').textContent = tok ? '🔐 다시 연결' : '🔐 Google Drive 연결';
+  $('muriLogout').style.display = info ? '' : 'none';
+  const pid = studio.projectId;
+  const active = pid ? muriStore.activeFor(pid) : null;
+  const latest = pid ? muriStore.all().find(j => j.project_id === pid) : null;
+  const n = chosenChars().length;
+  const send = $('muriSend');
+  send.disabled = !!active || !n;
+  send.textContent = active ? '⏳ 이 캐릭터 묶음은 진행 중이에요' : n ? `🤖 체크한 캐릭터 ${n}개 이미지 뮤리에게 보내기` : '캐릭터를 하나 이상 체크해 주세요';
+  const box = $('muriJob'); box.innerHTML = '';
+  const show = active || latest;
+  if (show) {
+    box.appendChild(renderJobCard(show, true));
+    if (active) {
+      const b = el('button', 'small', muriForceArm > Date.now() ? '⚠️ 한 번 더 누르면 새 작업으로 보내요' : '진행 중 작업은 두고 새 작업으로 보내기');
+      b.id = 'muriForce';
+      b.addEventListener('click', () => {
+        if (muriForceArm > Date.now()) { muriForceArm = 0; muriSend(true); }
+        else { muriForceArm = Date.now() + 8000; stMsg('muriMsg', '새 작업을 만들면 지금 작업은 이 화면에서 더 기다리지 않아요 (뮤리 쪽 작업은 계속될 수 있어요). 정말 새로 보내려면 8초 안에 한 번 더 눌러 주세요.'); renderMuri(); setTimeout(renderMuri, 8100); }
+      });
+      const r = el('div', 'ai-row'); r.appendChild(b); box.appendChild(r);
+    }
+  }
+  // 다른 프로젝트에서 진행 중인 작업도 보여 줌 (확인은 계속됨)
+  const others = muriStore.activeAll().filter(j => j.project_id !== pid);
+  others.forEach(j => { const d = el('div', 'cmeta', `다른 프로젝트(${j.project_id})의 작업도 확인 중이에요:`); box.appendChild(d); box.appendChild(renderJobCard(j, true)); });
+  const hist = $('muriHist'); hist.innerHTML = '';
+  muriStore.all().filter(j => j !== show && (!show || j.job_id !== show.job_id)).slice(0, 8).forEach(j => hist.appendChild(renderJobCard(j, false)));
+  if (!hist.children.length) hist.appendChild(el('div', 'cmeta', '지난 작업이 없어요.'));
+}
+
+/* ---------- 설정 ---------- */
+const MS_FIELDS = ['clientId', 'rootFolderId', 'inboxFolderId', 'outboxFolderId', 'templatesFolderId', 'scope', 'pollSec', 'timeoutMin'];
+const folderIdOf = v => { v = String(v || '').trim(); const m = /\/folders\/([A-Za-z0-9_-]+)/.exec(v) || /[?&]id=([A-Za-z0-9_-]+)/.exec(v); return m ? m[1] : v; };
+function fillMuriSettings() {
+  const c = muriCfg();
+  MS_FIELDS.forEach(k => { $('ms_' + k).value = c[k] == null ? '' : c[k]; });
+  $('ms_logPrompts').checked = !!c.logPrompts;
+}
+function readMuriSettings() {
+  const o = {};
+  MS_FIELDS.forEach(k => { o[k] = $('ms_' + k).value.trim(); });
+  ['rootFolderId', 'inboxFolderId', 'outboxFolderId', 'templatesFolderId'].forEach(k => { o[k] = folderIdOf(o[k]); });
+  o.pollSec = Math.min(30, Math.max(15, Number(o.pollSec) || 20));
+  o.timeoutMin = Math.min(600, Math.max(5, Number(o.timeoutMin) || 30));
+  o.logPrompts = $('ms_logPrompts').checked;
+  return o;
+}
+function saveMuriSettings() {
+  const before = muriCfg();
+  muriSettings = readMuriSettings();
+  localStorage.setItem(MURI_SET, JSON.stringify(muriSettings));
+  fillMuriSettings();
+  if (before.scope !== muriSettings.scope || before.clientId !== muriSettings.clientId) { localStorage.removeItem(MURI_TOKEN); tokenClient = null; }
+  if (muriSettings.clientId) loadGis().catch(() => {});
+  $('muriSetMsg').textContent = '✓ 설정을 저장했어요.'; $('muriSetMsg').className = 'status ok';
+  renderMuri();
+}
+async function muriFindFolders() {
+  saveMuriSettings();
+  const c = muriCfg(), m = $('muriSetMsg');
+  if (!c.rootFolderId) { m.textContent = 'MuriJobs 폴더 ID(또는 주소)를 먼저 넣어 주세요.'; m.className = 'status bad'; return; }
+  if (!driveToken()) { m.textContent = '먼저 "🔐 Google Drive 연결"을 눌러 주세요.'; m.className = 'status bad'; return; }
+  try {
+    const list = await muri.o.drive.list(c.rootFolderId, { folder: true });
+    const found = {};
+    ['inbox', 'outbox', 'templates'].forEach(n => { const f = list.find(x => x.name === n); if (f) found[n + 'FolderId'] = f.id; });
+    Object.assign(muriSettings, found); localStorage.setItem(MURI_SET, JSON.stringify(muriSettings)); fillMuriSettings();
+    const miss = ['inbox', 'outbox', 'templates'].filter(n => !found[n + 'FolderId']);
+    m.textContent = miss.length ? `⚠️ ${miss.join(', ')} 폴더를 찾지 못했어요. 직접 넣어 주세요.` : '✓ inbox·outbox·templates 폴더를 찾아서 넣었어요.';
+    m.className = miss.length ? 'status bad' : 'status ok';
+  } catch (e) { m.textContent = `⚠️ [${MuriCore.kindLabel(e.kind)}] ${e.message}${e.detail ? ` (${e.detail})` : ''}`; m.className = 'status bad'; }
+}
+/* 연결 확인: 폴더를 읽기만 함 (아무것도 만들거나 지우지 않음) */
+async function muriTestConn() {
+  saveMuriSettings();
+  const c = muriCfg(), m = $('muriSetMsg'), out = [];
+  if (!driveToken()) { m.textContent = '먼저 "🔐 Google Drive 연결"을 눌러 주세요.'; m.className = 'status bad'; return; }
+  m.textContent = '확인 중…'; m.className = 'status';
+  let bad = false;
+  for (const [label, id, needWrite] of [['MuriJobs', c.rootFolderId, false], ['inbox', c.inboxFolderId, true], ['outbox', c.outboxFolderId, false], ['templates', c.templatesFolderId, false]]) {
+    if (!id) { out.push(`· ${label}: (비어 있음)`); if (label === 'inbox' || label === 'outbox') bad = true; continue; }
+    try {
+      const f = await muri.o.drive.getFile(id);
+      const kids = await muri.o.drive.list(id);
+      let t = `✓ ${label}: "${f.name}" 열림, 안에 ${kids.length}개 보임`;
+      if (needWrite && f.capabilities && f.capabilities.canAddChildren === false) { t = `⚠️ ${label}: 열리지만 파일을 넣을 권한이 없어요`; bad = true; }
+      if (f.trashed) { t = `⚠️ ${label}: 휴지통에 있어요`; bad = true; }
+      out.push(t);
+    } catch (e) { bad = true; out.push(`⚠️ ${label}: [${MuriCore.kindLabel(e.kind)}] ${e.message}`); }
+  }
+  const t = driveTokenInfo();
+  if (t && !/auth\/drive(\s|$)/.test(t.scope || '')) out.push('※ 지금 권한은 drive.file 이에요. 뮤리가 만든 outbox 결과 파일은 이 권한으로는 보이지 않을 수 있어요 (설명서 참고).');
+  m.textContent = (bad ? '일부 확인이 필요해요.\n' : '✓ 모두 정상이에요.\n') + out.join('\n');
+  m.className = bad ? 'status bad' : 'status ok';
+}
+
+function initMuri() {
+  fillMuriSettings();
+  if (muriCfg().clientId) loadGis().catch(() => {});
+  $('muriLogin').addEventListener('click', muriLogin);
+  $('muriLogout').addEventListener('click', muriLogout);
+  $('muriSend').addEventListener('click', () => muriSend(false));
+  $('muriSave').addEventListener('click', saveMuriSettings);
+  $('muriFind').addEventListener('click', muriFindFolders);
+  $('muriTest').addEventListener('click', muriTestConn);
+  $('muriLogBox').addEventListener('toggle', () => { if ($('muriLogBox').open) renderMuriLog(); });
+  if (muriStore.activeAll().length) $('muriBox').open = true;
+  // 다시 열었을 때 진행 중 작업 이어서 확인
+  const ids = muri.resumeAll();
+  if (ids.length) muriLog('', '다시 열기', `진행 중 작업 이어서 확인: ${ids.join(', ')}`);
+  // 아이패드는 화면을 내리면 타이머가 멈추므로, 다시 보이면 곧바로 확인
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    muriStore.activeAll().filter(j => j.submitted_at && !j.overdue && !j.paused).forEach(j => muri.schedule(j.job_id, 500));
+    renderMuri();
+  });
+  setInterval(() => { if ($('muriBox').open && (muriStore.activeAll().length || driveTokenInfo())) renderMuri(); }, 5000);
+  renderMuri();
+}
+
 /* ---------- 저장 (이 컴퓨터 브라우저에 자동 저장) ---------- */
 function save() {
   try {
@@ -2671,6 +3547,7 @@ $('polish').addEventListener('click', polish);
 initAI();
 initYT();
 initStudio();
+initMuri();
 if (IS_IOS || IN_PREVIEW) { $('ipadHelp').style.display = ''; $('envLine').textContent = envInfo(); }
 applyMode();
 if (started) startSteps(true);
