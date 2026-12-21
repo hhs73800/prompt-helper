@@ -1852,8 +1852,9 @@ function renderElemChips() {
   group('기본 요소', ELEM_BASE.map(x => ({ label: x, value: x })));
   $('elemText').value = studio.elemText || '';
 }
+const elemList = () => (studio.elems || []).concat(studio.elemText ? [studio.elemText] : []);
 function elemPromptText() {
-  const list = (studio.elems || []).concat(studio.elemText ? [studio.elemText] : []);
+  const list = elemList();
   return list.length ? `\n꼭 넣을 요소 (사용자가 고름):\n${list.map(x => '- ' + x).join('\n')}\n[필수] 세 예시 모두 위 요소를 하나도 빠짐없이 반드시 이야기 안에 넣어 줘. 각 요소가 어느 장면에서 어떻게 나오는지 story 에 분명히 보이게 쓰고, 세 예시의 방향은 서로 다르게.` : '';
 }
 function renderStories() {
@@ -1863,7 +1864,7 @@ function renderStories() {
     c.append(el('b', null, `예시 ${i + 1}. ${s.title}`), el('div', 'cline', s.logline), el('div', 'cmeta', s.story));
     if (s.uses) c.appendChild(el('div', 'cmeta', '🧩 넣은 요소: ' + s.uses));
     const b = el('button', 'small primary', '이 스토리로 하기');
-    b.addEventListener('click', () => { $('storyText').value = `${s.title}\n${s.story}`; studio.story = $('storyText').value; autosize($('storyText')); save(); document.querySelectorAll('.scard').forEach(x => x.classList.remove('on')); c.classList.add('on'); });
+    b.addEventListener('click', () => { const el2 = elemList(); $('storyText').value = `${s.title}\n${s.story}` + (el2.length ? `\n\n🎯 꼭 넣을 요소: ${el2.join(' / ')}` : '') + (s.uses ? `\n🧩 들어간 곳: ${s.uses}` : ''); studio.story = $('storyText').value; autosize($('storyText')); save(); document.querySelectorAll('.scard').forEach(x => x.classList.remove('on')); c.classList.add('on'); });
     c.appendChild(b);
     box.appendChild(c);
   });
@@ -1885,7 +1886,7 @@ async function genPlan() {
 참고 영상 분석: ${analysisText()}
 등장 캐릭터: ${JSON.stringify(cs.map(c => ({ name: c.name, look: c.look, personality: c.personality, promptEn: c.promptEn })))}
 스토리: ${studio.story}
-분량: ${lenText()}
+${elemList().length ? `꼭 넣을 요소 (사용자가 고름): ${elemList().join(' / ')}\n[필수] 위 요소가 하나도 빠짐없이 최소 한 장면에 분명히 나오게 하고, 그 장면의 summary·action·imagePromptKo·boardPrompt·videoPrompt 에 구체적으로 드러나게 써 줘.\n` : ''}분량: ${lenText()}
 규칙: 한 장면 = 약 8초 한 클립, 한 장면에 한 동작. 막연한 칭찬 단어 금지. 첫 장면은 시선을 끄는 훅으로.
 가장 중요: 각 장면의 imagePromptKo / boardPrompt 는 그 장면의 이미지를 바로 만들 수 있는 완성된 프롬프트여야 해. 캐릭터 외모·그림 스타일을 장면마다 똑같은 말로 반복해 적어서 모든 장면이 같은 캐릭터·같은 스타일로 그려지게 해.
 JSON 으로만: ${PLAN_SHAPE}`;
