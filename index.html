@@ -1774,7 +1774,7 @@ function renderChars() {
     [['외모', c.look], ['성격', c.personality], ['살린 인기 요소', c.why]].forEach(([k, v]) => { if (v) { const d = el('div', 'cmeta'); d.append(el('b', null, k + ': '), document.createTextNode(v)); card.appendChild(d); } });
     const det = el('details', 'cprompt');
     det.appendChild(el('summary', null, '🖼️ 이미지 프롬프트 보기 · 복사'));
-    det.appendChild(el('div', 'outbox small-out', '(한국어 · 이해용) ' + c.promptKo));
+    det.appendChild(el('div', 'outbox small-out', '(한국어 · 이해용) ' + c.promptKo)); det.appendChild(copyBtn(() => c.promptKo, '한국어 복사'));
     det.appendChild(el('div', 'outbox small-out', c.promptEn)); det.appendChild(copyBtn(() => c.promptEn, '영어 복사'));
     card.appendChild(det);
     // 캐릭터 이미지는 내 제미나이 앱에서 만들어 여기 넣기
@@ -2052,7 +2052,7 @@ function renderPlan() {
     [['등장', s.characters], ['장소', s.place], ['행동', s.action], ['카메라', s.camera], ['조명·색감', s.light], ['소리', s.sound]].forEach(([k, v]) => { if (v) { const d = el('div', 'cmeta'); d.append(el('b', null, k + ': '), document.createTextNode(v)); c.appendChild(d); } });
     const ip = el('div', 'iprompt');
     ip.appendChild(el('div', 'iplabel', '🖼️ 이 장면 이미지 프롬프트'));
-    if (s.imagePromptKo) ip.appendChild(el('div', 'outbox small-out', '(한국어 · 이해용) ' + s.imagePromptKo));
+    if (s.imagePromptKo) { ip.appendChild(el('div', 'outbox small-out', '(한국어 · 이해용) ' + s.imagePromptKo)); ip.appendChild(copyBtn(() => s.imagePromptKo, '한국어 복사')); }
     if (s.boardPrompt) { ip.appendChild(el('div', 'outbox small-out', s.boardPrompt)); ip.appendChild(copyBtn(() => s.boardPrompt, '영어 프롬프트 복사')); }
     c.appendChild(ip);
     const det = el('details', 'cprompt');
@@ -2063,7 +2063,7 @@ function renderPlan() {
     box.appendChild(c);
   });
   const row = el('div', 'ai-row');
-  row.append(copyBtn(() => planAsText(), '📋 전체 기획 복사'), copyBtn(() => p.scenes.map(s => `[Scene ${s.no}] ${s.boardPrompt || s.imagePromptKo}`).join('\n\n'), '🖼️ 모든 장면 이미지 프롬프트 복사 (영어)'), copyBtn(() => p.scenes.map(s => `[Scene ${s.no}] ${s.boardPrompt}`).join('\n\n'), '🖼️ 영어로 복사'));
+  row.append(copyBtn(() => planAsText(), '📋 전체 기획 복사'), copyBtn(() => p.scenes.map(s => `[Scene ${s.no}] ${s.boardPrompt || s.imagePromptKo}`).join('\n\n'), '🖼️ 모든 장면 이미지 프롬프트 복사 (영어)'), copyBtn(() => p.scenes.map(s => `[장면 ${s.no}] ${s.imagePromptKo || s.summary}`).join('\n\n'), '🖼️ 모든 장면 이미지 프롬프트 복사 (한국어)'));
   box.appendChild(row);
   $('planUndo').style.display = studio.history.length ? '' : 'none';
 }
